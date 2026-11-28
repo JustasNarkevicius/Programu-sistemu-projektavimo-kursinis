@@ -133,7 +133,7 @@ Sąsaja turi `src/` `sys.path` atsarginį variantą, todėl veikia ir be
 uv run pytest
 ```
 
-Laukiama: `114 passed`.
+Laukiama: `112 passed`.
 
 Testai tikrina konkrečius rezultatus (tikslūs skaičiai ir sekos), o ne tik
 tai, kad klaida neiškelta:
@@ -143,24 +143,24 @@ tai, kad klaida neiškelta:
 | `tests/test_optimizer.py` | įprastas atvejis (60 min), jau optimalus maršrutas, prastesnis kandidatas, lygaus ilgio atvejis, vienodi adresai |
 | `tests/test_errors.py` | nežinomas adresas, tuščias adresas, tuščias sąrašas, neteisingas pradinis maršrutas, blogas CSV, klaidos pranešime įvardytas tikrasis nežinomas adresas |
 | `tests/test_verslo_taisykles.py` | 1–3 verslo taisyklės, I etapo pavyzdys 80 → 60, pavyzdinių duomenų dydžiai |
-| `tests/test_klientu_atskyrimas.py` | klientų duomenų atskyrimas (8 testai), bendros matricos naudojimas |
+| `tests/test_klientu_atskyrimas.py` | klientų duomenų atskyrimas (6 testai), bendros matricos naudojimas |
 | `tests/test_performance.py` | našumo kriterijus: 500 adresų < 5 s |
 | `tests/test_atsitiktinis_generavimas.py` | generavimas iš naujo: ta pati sėkla atkartoja maršrutą, skirtingos – skirtingus, kiekvienas rezultatas laikosi taisyklių |
 | `tests/test_redagavimas.py` | maršruto redagavimas prieš ir po generavimo (`move_stop`, `manual_route`, CLI `--final-route` / `--seed`) |
 | `tests/test_uzsakymu_generavimas.py` | didelė užsakymų biblioteka, atsitiktinis generavimas kiek nori kartų, sėklos atkartojamumas, generavimas sąsajoje prieš optimizavimą |
 | `tests/test_web_sasaja.py` | Streamlit sąsajos pagalbinės funkcijos (4 testai) |
-| `tests/test_web_redagavimas.py` | Streamlit sąsaja per `AppTest`: atsitiktinis generavimas, „Generuoti iš naujo“, redagavimas prieš ir po generavimo |
+| `tests/test_web_redagavimas.py` | Streamlit sąsaja per `AppTest`: atsitiktinis generavimas, „Generuoti iš naujo“, redagavimas prieš ir po generavimo mygtukais ir lentele (19 testų) |
 
-**Klientų izoliacijos testas** (`test_cross_client_order_is_rejected_by_service`)
+**Klientų izoliacijos testas** (`test_servisas_atmeta_kito_kliento_uzsakyma`)
 parodo, kad `client_b` užsakymo optimizuoti `client_a` kontekste neįmanoma –
 metama `CrossClientAccessError`. Atskyrimą užtikrina logika, o ne sąsajos
 paslėpimas.
 
 Kadangi kelionės laikų matrica yra bendra, atskyrimas remiasi ne duomenų
-slėpimu, o užsakymų priklausomybe klientui. Tai patikrinama dviem kryptimis:
-`test_matrix_is_shared_between_clients` parodo, kad abi repozitorijos naudoja
-tą patį matricų failą ir mato tuos pačius adresus, o
-`test_shared_matrix_does_not_bypass_client_scope` – kad net tada, kai svetimo
+slėpimu, o užsakymų priklausomybe klientui. Abi kryptys patikrinamos tame pačiame izoliacijos faile:
+`test_keliones_laiku_matrica_yra_bendra_abiem_klientams` parodo, kad abi
+repozitorijos naudoja tą patį matricų failą ir mato tuos pačius adresus, o
+`test_servisas_atmeta_kito_kliento_uzsakyma` – kad net tada, kai svetimo
 kliento adresas matricoje yra, svetimas užsakymas atmetamas
 (`CrossClientAccessError`).
 
@@ -191,7 +191,7 @@ kelių tinklo savybė, o ne kliento duomenys. Klientui priklauso tik užsakymai:
 juos suriša `client_id` stulpelis, o repozitorija (`ClientScopedRepository`)
 krauna tik savo kliento `orders.csv` ir atmeta svetimus įrašus. Matricoje
 esančių kito kliento adresų matomumas atskyrimo nelaužo – žr.
-`test_shared_matrix_does_not_bypass_client_scope`.
+`test_servisas_atmeta_kito_kliento_uzsakyma`.
 
 ### `orders.csv`
 
@@ -348,7 +348,7 @@ Išėjimas (į `stderr`, išėjimo kodas `1`):
 Klaida: Adresas 'Nera tokio' nerastas kelionės laikų matricoje – maršrutas negeneruojamas.
 ```
 
-Pranešimas įvardija būtent tą tašką, kurio matricoje nėra (`test_errors.py::test_unknown_address_error_names_the_missing_address`).
+Pranešimas įvardija būtent tą tašką, kurio matricoje nėra (`test_errors.py::test_nezinomo_adreso_klaida_ivardija_butent_ta_adresa`).
 Maršrutas negeneruojamas, o ne grąžinamas dalinis rezultatas.
 
 **4. Klaidos atvejis – pradiniame maršrute trūksta adresų:**
@@ -453,9 +453,8 @@ arba tokio pat ilgio rezultatą reikštų prarasti informaciją, todėl
 sekoje, bet iškrovimas skaičiuojamas už kiekvieną užsakymą. Pavyzdžiui,
 `A, B, B, C` → seka `S -> A -> B -> C -> S` su kelione 45 min ir
 iškrovimu `5 + 10 + 5 = 20` min, iš viso **65 min**. Tai suderinta su vieno
-aplankymo taisykle ir užrakinta testais
-`test_duplicate_addresses_kept_adjacent_and_unloaded_per_order` bei
-`test_duplicate_addresses_route_visits_address_once`.
+aplankymo taisykle ir užrakinta testu
+`test_vienodi_adresai_vienas_aplankymas_du_iskrovimai`.
 
 **Kodėl tokios technologijos?** Pagrindas – I etape pasirinktas Python 3.14
 ir CSV formato matrica. Python pasirinktas dėl to, kad visas branduolys

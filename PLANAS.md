@@ -249,14 +249,20 @@ Klaidos → `stderr`, išėjimo kodas `1`, lietuviškas pranešimas (realus form
 Planuota 11 testų (reikalaujama mažiausiai 4), visi tikrina konkrečius
 skaičius, ne tik „neiškelta klaida“.
 
-**Faktiškai įgyvendinta 37 testai** (`uv run pytest` → 37 passed). Planuoti
+**Faktiškai įgyvendinta 112 testų** (`uv run pytest` → 112 passed). Planuoti
 pavadinimai buvo sutrumpinti ir dalis išskaidyta, o papildomai atsirado
 `test_web_sasaja.py` (4 testai Streamlit pagalbinėms funkcijoms),
 `test_performance.py` (500 adresų < 5 s) ir klaidos pranešimo testas
-(`test_unknown_address_error_names_the_missing_address`). Failas
-`test_marsruto_servisas.py` pervadintas į `test_verslo_taisykles.py`, o
-`test_optimizer.py::test_regular_case` – į
-`test_regular_case_returns_expected_sequence_and_exact_time`.
+(`test_nezinomo_adreso_klaida_ivardija_butent_ta_adresa`). Failas
+`test_marsruto_servisas.py` pervadintas į `test_verslo_taisykles.py`.
+
+Visi testų pavadinimai – lietuviški ir aprašo tikrinamą elgesį, pvz.
+`test_optimizer.py::test_regular_case` tapo
+`test_iprastas_atvejis_duoda_60_min_marstruta_s_a_b_c`,
+`test_optimizer.py::test_duplicate_addresses_adjacent` –
+`test_vienodi_adresai_vienas_aplankymas_du_iskrovimai`, o
+`test_klientu_atskyrimas.py::test_cross_client_access_denied` –
+`test_servisas_atmeta_kito_kliento_uzsakyma`.
 
 ---
 
@@ -343,7 +349,7 @@ Komanda: `uv sync` → `uv run pytest`.
 | Pavyzdiniai duomenys padidinti: `client_a` 20, `client_b` 12 | 3 adresų pavyzdys per mažas rodyti realų optimizavimo efektą (679 → 446, 2172 → 1012 min) |
 | `test_performance.py` | 4 skyriaus našumo kriterijus (500 adresų < 5 s) dabar užrakintas testu, ne tik skaičiavimu |
 | Failų pavadinimai lietuviški (`marsruto_servisas.py`, `kliento_duomenys.py`, `csv_duomenys.py`) | Skaitymas atitinka darbo kalbą ir domeno terminus |
-| `DistanceMatrix.minutes` klaidos pranešimo pataisa | Anksčiau, kai matricoje nebuvo nė vienos krypties, klaida įvardydavo *šaltinį* (dažnai teisingą adresą). Dabar įvardijamas tikrai nežinomas taškas; užrakinta `test_errors.py::test_unknown_address_error_names_the_missing_address` |
+| `DistanceMatrix.minutes` klaidos pranešimo pataisa | Anksčiau, kai matricoje nebuvo nė vienos krypties, klaida įvardydavo *šaltinį* (dažnai teisingą adresą). Dabar įvardijamas tikrai nežinomas taškas; užrakinta `test_errors.py::test_nezinomo_adreso_klaida_ivardija_butent_ta_adresa` |
 
 ---
 
@@ -371,7 +377,7 @@ Klientų vidiniai laikai nekeisti, todėl rezultatai išlieka 679 → 446 ir
 duomenys, todėl laikyti po kopiją kiekvienam klientui nėra prasmės. Svarbu,
 kad atskyrimas ir toliau remiasi logika, o ne duomenų slėpimu: matricoje yra
 ir kito kliento adresų, bet svetimas užsakymas vis tiek atmetamas
-(`test_shared_matrix_does_not_bypass_client_scope`).
+(`test_servisas_atmeta_kito_kliento_uzsakyma`).
 
 ---
 
@@ -412,6 +418,6 @@ optimizavimą.
   `st.data_editor` viduje; „Skirtumas nuo algoritmo“ lyginamas su algoritmu,
   todėl iš karto po generavimo jis pagrįstai rodo `+0 min` – tai paaiškinama
   tekstu, o ne paliekama kaip „neveikianti“ metrika.
-* `test_verslo_taisykles.py::test_stage_one_example_improves_80_to_60` dabar
+* `test_verslo_taisykles.py::test_pirmo_etapo_pavyzdys_sutrumpina_80_iki_60_min` dabar
   pradinę seką nurodo aiškiai: be jos bazė atsitiktinė (žr.
   `test_atsitiktinis_generavimas.py`), todėl 80 min nebūtų garantuota.

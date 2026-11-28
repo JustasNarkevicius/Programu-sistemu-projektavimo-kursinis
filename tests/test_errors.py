@@ -22,7 +22,7 @@ def _order(order_id: str, address: str, client_id: str = "client_a") -> Order:
     return Order(order_id=order_id, address=address, client_id=client_id)
 
 
-def test_unknown_address_raises_and_route_is_not_generated(matrix):
+def test_nezinomas_adresas_meta_klaida_ir_marstrutas_negeneruojamas(matrix):
     """Adresas be matricos įrašo -> klaida, maršrutas negeneruojamas."""
     orders = [_order("1", "A"), _order("2", "D")]
 
@@ -30,7 +30,7 @@ def test_unknown_address_raises_and_route_is_not_generated(matrix):
         RoutingService().optimize("client_a", orders, matrix)
 
 
-def test_missing_address_raises(matrix):
+def test_uzsakymas_be_adreso_atmetamas(matrix):
     """Užsakymas be pristatymo adreso -> klaida."""
     orders = [_order("1", "A"), _order("2", "  ")]
 
@@ -38,13 +38,13 @@ def test_missing_address_raises(matrix):
         RoutingService().optimize("client_a", orders, matrix)
 
 
-def test_empty_order_list_raises(matrix):
+def test_tuscias_uzsakymu_sarasas_atmetamas(matrix):
     """Nėra užsakymų -> maršrutas negeneruojamas."""
     with pytest.raises(EmptyOrderListError):
         RoutingService().optimize("client_a", [], matrix)
 
 
-def test_invalid_initial_route_raises(matrix):
+def test_pradine_seka_be_pabaiginio_sandelio_atmetama(matrix):
     """Pradinis maršrutas turi būti tų pačių adresų S...S permutacija."""
     orders = [_order("1", "A"), _order("2", "B")]
 
@@ -54,7 +54,7 @@ def test_invalid_initial_route_raises(matrix):
         )
 
 
-def test_invalid_initial_route_rejects_repeated_stop(matrix):
+def test_pradine_seka_su_pasikartojanciu_adresu_atmetama(matrix):
     """Taisyklė Nr. 3: adresas maršrute gali pasikartoti tik kartą."""
     orders = [_order("1", "A"), _order("2", "B")]
 
@@ -64,13 +64,23 @@ def test_invalid_initial_route_rejects_repeated_stop(matrix):
         )
 
 
-def test_negative_unload_minutes_rejected():
+def test_pradine_seka_su_svetimu_adresu_atmetama(matrix):
+    """Pradiniame maršrute esantis užsakymuose nepaminėtas adresas atmetamas."""
+    orders = [_order("1", "A"), _order("2", "B")]
+
+    with pytest.raises(InvalidInitialRouteError, match="nereikalingi adresai"):
+        RoutingService().optimize(
+            "client_a", orders, matrix, initial_sequence=("S", "A", "B", "D", "S")
+        )
+
+
+def test_neigiama_iskrovimo_trukme_atmetama():
     """Konfigūracijos klaida aptinkama iškart kuriant paslaugą."""
     with pytest.raises(ValueError):
         RoutingService(unload_minutes=-1)
 
 
-def test_malformed_orders_csv_raises_client_data_error(tmp_path: Path):
+def test_blogos_strukturos_uzsakymu_csv_metama_duomenu_klaida(tmp_path: Path):
     """Blogos struktūros CSV failas -> aiški duomenų klaida."""
     path = tmp_path / "orders.csv"
     path.write_text("order_id,address\n1,A\n", encoding="utf-8")
@@ -79,7 +89,7 @@ def test_malformed_orders_csv_raises_client_data_error(tmp_path: Path):
         read_orders(path)
 
 
-def test_unknown_address_error_names_the_missing_address(matrix):
+def test_nezinomo_adreso_klaida_ivardija_butent_ta_adresa(matrix):
     """Klaidos pranešimas įvardija nežinomą tašką, o ne žinomą kaimyną.
 
     ``matrix`` fixture turi S, A, B, C. Jei poros matricoje nėra, kaltas

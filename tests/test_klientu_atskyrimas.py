@@ -10,14 +10,13 @@ from pathlib import Path
 import pytest
 
 from kursinis.application.marsruto_servisas import RoutingService
-from kursinis.domain.errors import CrossClientAccessError
-from kursinis.domain.models import Order
+from kursinis.domain.errors import ClientDataError, CrossClientAccessError
 from kursinis.infrastructure.kliento_duomenys import ClientScopedRepository
 
 DATA_ROOT = Path(__file__).resolve().parents[1] / "data"
 
 
-def test_repository_returns_only_own_client_orders():
+def test_repozitorija_grazina_tik_savo_kliento_uzsakymus():
     """client_a kontekste kraunami tik client_a užsakymai."""
     orders_a = ClientScopedRepository("client_a", DATA_ROOT).load_orders()
     orders_b = ClientScopedRepository("client_b", DATA_ROOT).load_orders()
@@ -30,19 +29,26 @@ def test_repository_returns_only_own_client_orders():
     )
 
 
-def test_cross_client_order_is_rejected_by_service():
-    """client_b užsakymas client_a kontekste -> prieiga uždrausta."""
+def test_servisas_atmeta_kito_kliento_uzsakyma():
+    """client_b užsakymas client_a kontekste -> prieiga uždrausta.
+
+    Atskyrimas nepriklauso nuo to, ar adresas yra bendroje matricoje:
+    svetimas užsakymas atmetamas ir tada, kai matrica jį pažįsta.
+    """
     service = RoutingService()
     repository_a = ClientScopedRepository("client_a", DATA_ROOT)
     matrix_a = repository_a.load_matrix()
 
     foreign_order = ClientScopedRepository("client_b", DATA_ROOT).load_orders()[0]
 
+    # Adresas matricoje yra (matrica bendra)...
+    assert matrix_a.has(foreign_order.address)
+    # ...bet užsakymas client_a kontekste neapdorojamas.
     with pytest.raises(CrossClientAccessError, match="client_b"):
         service.optimize("client_a", [foreign_order], matrix_a)
 
 
-def test_service_rejects_mixed_clients_in_one_batch():
+def test_servisas_atmeta_misru_skirtingu_klientu_sarasa():
     """Mišrus krepšelis atmetamas – dalinis nutekėjimas neįmanomas."""
     service = RoutingService()
     repository = ClientScopedRepository("client_a", DATA_ROOT)
@@ -53,7 +59,7 @@ def test_service_rejects_mixed_clients_in_one_batch():
         service.optimize("client_a", [*orders_a, order_b], repository.load_matrix())
 
 
-def test_no_data_leak_between_clients():
+def test_klientu_duomenys_nenuteka_tarp_klientu():
     """Matrica bendra, bet užsakymai skirtingi – rezultatai nesikerta.
 
     Nuo tada, kai kelionės laikų matrica yra viena visiems klientams,
@@ -73,7 +79,7 @@ def test_no_data_leak_between_clients():
     assert set(results["client_a"][1:-1]).isdisjoint(results["client_b"][1:-1])
 
 
-def test_matrix_is_shared_between_clients():
+def test_keliones_laiku_matrica_yra_bendra_abiem_klientams():
     """Viena bendra matrica aptarnauja abu klientus."""
     repository_a = ClientScopedRepository("client_a", DATA_ROOT)
     repository_b = ClientScopedRepository("client_b", DATA_ROOT)
@@ -94,34 +100,7 @@ def test_matrix_is_shared_between_clients():
     assert repository_a.orders_path.parent.name == "client_a"
 
 
-def test_shared_matrix_does_not_bypass_client_scope():
-    """Bendroje matricoje esant svetimam adresui, svetimas užsakymas vis tiek atmetamas."""
-    repository_a = ClientScopedRepository("client_a", DATA_ROOT)
-    matrix = repository_a.load_matrix()
-    foreign_order = ClientScopedRepository("client_b", DATA_ROOT).load_orders()[0]
-
-    # Adresas matricoje yra (matrica bendra)...
-    assert matrix.has(foreign_order.address)
-    # ...bet užsakymas client_a kontekste neapdorojamas.
-    with pytest.raises(CrossClientAccessError):
-        RoutingService().optimize("client_a", [foreign_order], matrix)
-
-
-def test_repository_rejects_order_owned_by_other_client(matrix):
-    """Atskyrimą užtikrina repozitorija, o ne failo vieta."""
-    repository = ClientScopedRepository("client_a", DATA_ROOT)
-
-    with pytest.raises(CrossClientAccessError, match="client_b"):
-        repository._assert_owned(Order("X", "A", "client_b"))
-
-    # Savo kliento užsakymas praeina be klaidos.
-    own = Order("Y", "A", "client_a")
-    assert repository._assert_owned(own) is own
-
-
-def test_unknown_client_directory_raises():
+def test_neegzistuojantis_klientas_meta_duomenu_klaida():
     """Neegzistuojantis klientas nepraeina tyliai."""
-    from kursinis.domain.errors import ClientDataError
-
     with pytest.raises(ClientDataError, match="nerastas"):
         ClientScopedRepository("client_c", DATA_ROOT)

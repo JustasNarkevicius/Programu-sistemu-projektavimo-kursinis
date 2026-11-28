@@ -1,8 +1,8 @@
 """Streamlit sąsajos pagalbinių funkcijų testai.
 
 Sąsaja neturi savo verslo logikos, todėl tikrinami tik tie elementai,
-kuriuos ji prideda: formavimas ir klientų sąrašas. Pati Streamlit aplikacija
-paleidžiama rankiniu būdu.
+kuriuos ji prideda: maršruto formavimas, stotelių lentelė ir klientų sąrašas.
+Pati Streamlit aplikacija paleidžiama rankiniu būdu.
 """
 
 from __future__ import annotations
@@ -25,13 +25,13 @@ def web_app():
     return module
 
 
-def test_format_route_uses_arrow(web_app):
+def test_format_route_rodo_marstruta_su_rodykle(web_app):
     """Maršrutas atvaizduojamas ta pačia forma kaip CLI."""
     assert web_app.format_route(("S", "A", "B", "S")) == "S -> A -> B -> S"
 
 
-def test_stop_rows_mark_warehouse(web_app):
-    """Sandėlis pažymimas atskirai nuo pristatymo taškų."""
+def test_stoteliu_lentele_pazymi_sandeli(web_app):
+    """Sandėlis pažymimas atskirai nuo pristatymo taškų ir numeruojamas."""
     rows = web_app.route_stop_rows(("S", "A", "B", "S"))
 
     assert [row["Tipas"] for row in rows] == [
@@ -43,11 +43,11 @@ def test_stop_rows_mark_warehouse(web_app):
     assert [row["Nr."] for row in rows] == [1, 2, 3, 4]
 
 
-def test_available_clients_lists_sample_data(web_app):
+def test_available_clients_grazina_abu_pavyzdinius_klientus(web_app):
     """Sąsajoje matomi abu pavyzdiniai klientai."""
     assert web_app.available_clients(str(DATA_ROOT)) == ["client_a", "client_b"]
 
 
-def test_available_clients_handles_missing_directory(web_app):
+def test_available_clients_neradus_katalogo_grazina_tuscia_sarasa(web_app):
     """Nerastas katalogas grąžina tuščią sąrašą, o ne klaidą."""
     assert web_app.available_clients(str(DATA_ROOT / "nera")) == []

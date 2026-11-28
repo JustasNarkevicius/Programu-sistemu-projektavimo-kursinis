@@ -12,7 +12,7 @@ MAX_ADDRESSES = 500
 TIME_LIMIT_SECONDS = 5.0
 
 
-def test_500_addresses_under_five_seconds():
+def test_500_adresu_marstrutas_apskaiciuojamas_per_5_sekundes():
     """Maksimalus 500 adresų maršrutas apskaičiuojamas greičiau nei per 5 s."""
     rng = random.Random(2026)
     addresses = [f"P{i}" for i in range(MAX_ADDRESSES)]
