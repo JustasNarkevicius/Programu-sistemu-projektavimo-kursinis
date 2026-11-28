@@ -1,0 +1,99 @@
+"""Paslaugos lygio testai: verslo taisyklės ir pavyzdiniai duomenys."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from kursinis.application.routing_service import RoutingService
+from kursinis.domain.errors import InvalidInitialRouteError
+from kursinis.domain.models import Order
+from kursinis.infrastructure.client_repository import ClientScopedRepository
+
+DATA_ROOT = Path(__file__).resolve().parents[1] / "data"
+
+
+def test_client_a_sample_data_improves_80_to_60():
+    """Pavyzdiniai duomenys atkartoja I etapo pavyzdį: 80 min -> 60 min."""
+    repository = ClientScopedRepository("client_a", DATA_ROOT)
+    orders = repository.load_orders()
+    matrix = repository.load_matrix()
+
+    service = RoutingService(unload_minutes=5)
+    initial_sequence = ("S", *[order.address for order in orders], "S")
+    assert service.route_minutes(orders, matrix, initial_sequence) == 80
+
+    route = service.optimize("client_a", orders, matrix)
+
+    assert route.sequence == ("S", "A", "B", "C", "S")
+    assert route.total_minutes == 60
+    assert route.improved is True
+
+
+def test_rules_route_starts_and_ends_at_warehouse():
+    """1 taisyklė: maršrutas prasideda ir pasibaigia sandėlyje."""
+    repository = ClientScopedRepository("client_b", DATA_ROOT)
+    route = RoutingService().optimize(
+        "client_b", repository.load_orders(), repository.load_matrix()
+    )
+
+    assert route.sequence[0] == "S"
+    assert route.sequence[-1] == "S"
+
+
+def test_rules_every_address_visited_once():
+    """3 taisyklė: kiekvienas pristatymo adresas aplankomas vieną kartą."""
+    repository = ClientScopedRepository("client_b", DATA_ROOT)
+    orders = repository.load_orders()
+    route = RoutingService().optimize(
+        "client_b", orders, repository.load_matrix()
+    )
+
+    stops = route.sequence[1:-1]
+    assert len(stops) == len(set(stops))
+    assert set(stops) == {order.address for order in orders}
+
+
+def test_rules_result_not_longer_than_initial():
+    """2 taisyklė: rezultatas niekada ilgesnis už pradinį."""
+    repository = ClientScopedRepository("client_b", DATA_ROOT)
+    orders = repository.load_orders()
+    matrix = repository.load_matrix()
+    service = RoutingService()
+
+    initial = ("S", *[order.address for order in orders], "S")
+    route = service.optimize("client_b", orders, matrix)
+
+    assert route.total_minutes <= service.route_minutes(orders, matrix, initial)
+
+
+def test_explicit_initial_route_is_used_as_baseline(matrix):
+    """Nurodžius pradinį maršrutą, jis naudojamas kaip palyginimo bazė."""
+    orders = [
+        Order("1", "A", "client_a"),
+        Order("2", "B", "client_a"),
+        Order("3", "C", "client_a"),
+    ]
+    service = RoutingService()
+
+    route = service.optimize(
+        "client_a", orders, matrix, initial_sequence=("S", "C", "A", "B", "S")
+    )
+
+    assert route.sequence == ("S", "A", "B", "C", "S")
+    assert route.total_minutes == 60
+    assert route.improved is True
+
+
+def test_initial_route_must_match_orders(matrix):
+    """Pradinis maršrutas su svetimu adresu atmetamas."""
+    orders = [
+        Order("1", "A", "client_a"),
+        Order("2", "B", "client_a"),
+    ]
+
+    with pytest.raises(InvalidInitialRouteError):
+        RoutingService().optimize(
+            "client_a", orders, matrix, initial_sequence=("S", "A", "C", "S")
+        )

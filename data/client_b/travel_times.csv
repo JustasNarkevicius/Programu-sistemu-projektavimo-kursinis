@@ -1,0 +1,11 @@
+from,to,minutes
+S,Vilnius,18
+S,Kaunas,25
+S,Klaipeda,45
+S,Siauliai,35
+Vilnius,Kaunas,12
+Vilnius,Klaipeda,50
+Vilnius,Siauliai,30
+Kaunas,Klaipeda,40
+Kaunas,Siauliai,22
+Klaipeda,Siauliai,28

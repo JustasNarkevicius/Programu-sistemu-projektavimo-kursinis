@@ -1,7 +1,7 @@
 [project]
 name = "kursinis"
 version = "0.1.0"
-description = "Add your description here"
+description = "Užsakymų pristatymų maršrutų optimizavimas"
 readme = "README.md"
 authors = [
     { name = "Justas Narkevičius", email = "justas.narkevicius@stud.vilniustech.lt" }
@@ -11,6 +11,13 @@ dependencies = []
 
 [project.scripts]
 kursinis = "kursinis:main"
+
+[dependency-groups]
+dev = ["pytest>=8.3"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
 
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14.0"]

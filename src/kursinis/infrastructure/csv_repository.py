@@ -1,0 +1,65 @@
+"""CSV duomenų nuskaitymas.
+
+Formatai:
+* ``orders.csv``       – ``order_id,address,client_id``
+* ``travel_times.csv`` – ``from,to,minutes`` (simetriška matrica)
+"""
+
+from __future__ import annotations
+
+import csv
+from pathlib import Path
+
+from ..domain.errors import ClientDataError
+from ..domain.models import DistanceMatrix, Order
+
+ORDERS_FILE = "orders.csv"
+TRAVEL_TIMES_FILE = "travel_times.csv"
+
+
+def read_orders(path: Path) -> list[Order]:
+    """Nuskaito užsakymų failą įvedimo tvarka."""
+    if not path.is_file():
+        raise ClientDataError(f"Užsakymų failas nerastas: {path}")
+
+    orders: list[Order] = []
+    with path.open(encoding="utf-8", newline="") as handle:
+        for line_number, row in enumerate(csv.DictReader(handle), start=2):
+            try:
+                orders.append(
+                    Order(
+                        order_id=row["order_id"].strip(),
+                        address=row["address"].strip(),
+                        client_id=row["client_id"].strip(),
+                    )
+                )
+            except (KeyError, AttributeError, TypeError) as exc:
+                raise ClientDataError(
+                    f"{path.name}:{line_number}: laukiama struktūra "
+                    "'order_id,address,client_id'."
+                ) from exc
+
+    return orders
+
+
+def read_distance_matrix(path: Path) -> DistanceMatrix:
+    """Nuskaito kelionės laikų matricą ir užpildo abi kryptis."""
+    if not path.is_file():
+        raise ClientDataError(f"Kelionės laikų failas nerastas: {path}")
+
+    matrix = DistanceMatrix()
+    with path.open(encoding="utf-8", newline="") as handle:
+        for line_number, row in enumerate(csv.DictReader(handle), start=2):
+            try:
+                matrix.add(
+                    source=row["from"].strip(),
+                    target=row["to"].strip(),
+                    minutes=int(row["minutes"]),
+                )
+            except (KeyError, AttributeError, TypeError, ValueError) as exc:
+                raise ClientDataError(
+                    f"{path.name}:{line_number}: laukiama struktūra "
+                    "'from,to,minutes' su sveiku minučių skaičiumi."
+                ) from exc
+
+    return matrix

@@ -1,0 +1,7 @@
+from,to,minutes
+S,A,10
+S,B,15
+S,C,20
+A,B,5
+A,C,25
+B,C,10
