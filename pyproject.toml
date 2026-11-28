@@ -1,0 +1,17 @@
+[project]
+name = "kursinis"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Justas Narkevičius", email = "justas.narkevicius@stud.vilniustech.lt" }
+]
+requires-python = ">=3.14"
+dependencies = []
+
+[project.scripts]
+kursinis = "kursinis:main"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
