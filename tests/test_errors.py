@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from kursinis.application.routing_service import RoutingService
+from kursinis.application.marsruto_servisas import RoutingService
 from kursinis.domain.errors import (
     ClientDataError,
     EmptyOrderListError,
@@ -15,7 +15,7 @@ from kursinis.domain.errors import (
     UnknownAddressError,
 )
 from kursinis.domain.models import Order
-from kursinis.infrastructure.csv_repository import read_orders
+from kursinis.infrastructure.csv_duomenys import read_orders
 
 
 def _order(order_id: str, address: str, client_id: str = "client_a") -> Order:

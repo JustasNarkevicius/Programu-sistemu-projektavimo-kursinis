@@ -46,11 +46,11 @@ Kursinis/
 │   │   └── optimizer.py               # nearest_neighbor() + route_time()
 │   ├── application/
 │   │   ├── __init__.py
-│   │   └── routing_service.py         # verslo taisyklės, validacija, orchestravimas
+│   │   └── marsruto_servisas.py         # verslo taisyklės, validacija, orchestravimas
 │   ├── infrastructure/
 │   │   ├── __init__.py
-│   │   ├── csv_repository.py          # CSV nuskaitymas
-│   │   └── client_repository.py       # ClientScopedRepository (tenant izoliacija)
+│   │   ├── csv_duomenys.py          # CSV nuskaitymas
+│   │   └── kliento_duomenys.py       # ClientScopedRepository (tenant izoliacija)
 │   └── cli/
 │       ├── __init__.py
 │       └── app.py                     # argparse, išvestis lietuviškai
@@ -59,8 +59,8 @@ Kursinis/
     ├── conftest.py                    # bendri fixture'ai
     ├── test_optimizer.py              # įprastas + jau-optimalus + vienodi adresai
     ├── test_errors.py                 # klaidos atvejai
-    ├── test_routing_service.py        # verslo taisyklės, laiko skaičiavimas
-    └── test_client_isolation.py       # multitenancy izoliacija
+    ├── test_marsruto_servisas.py        # verslo taisyklės, laiko skaičiavimas
+    └── test_klientu_atskyrimas.py       # multitenancy izoliacija
 ```
 
 ---
@@ -137,7 +137,7 @@ Pagrindimas: NN negarantuoja globalaus optimumo, todėl prastesnio arba tokio pa
 
 ---
 
-## 4. Verslo taisyklės (`application/routing_service.py`)
+## 4. Verslo taisyklės (`application/marsruto_servisas.py`)
 
 `RoutingService.optimize(client_id, orders, matrix, initial_route)`:
 
@@ -152,7 +152,7 @@ Pagrindimas: NN negarantuoja globalaus optimumo, todėl prastesnio arba tokio pa
 
 ---
 
-## 5. Multitenancy / klientų izoliacija (`infrastructure/client_repository.py`)
+## 5. Multitenancy / klientų izoliacija (`infrastructure/kliento_duomenys.py`)
 
 ```python
 class ClientScopedRepository:
@@ -167,7 +167,7 @@ class ClientScopedRepository:
 - **Atskyrimą užtikrina logika, ne failo vieta:** kiekvienas `Order` turi `client_id`, repozitorija atmeta svetimus įrašus su `CrossClientAccessError`. Net jei `client_a` CSV byloje atsirastų `client_b` užsakymas, jis bus atmestas, o ne tyliai apdorotas.
 - Paslėpimas UI nelaikomas apsauga — testuojama tiesiai per servisą.
 
-**Testas `test_client_isolation.py`:**
+**Testas `test_klientu_atskyrimas.py`:**
 1. `client_a` kontekste kraunami tik `client_a` užsakymai;
 2. bandymas optimizuoti `client_b` užsakymą su `client_a` repozitorija → `CrossClientAccessError`;
 3. to paties adreso užsakymai skirtinguose klientuose neduoda kryžminio nutekėjimo (rezultatai lyginami).
@@ -230,10 +230,10 @@ Klaidos → `stderr`, išėjimo kodas `1`, lietuviškas pranešimas (pvz. `Nepav
 | `test_errors.py::test_unknown_address_raises` | Adresas `D` be matricos | `UnknownAddressError`, maršrutas negeneruojamas |
 | `test_errors.py::test_missing_address_raises` | Tuščias adresas | `MissingAddressError` |
 | `test_errors.py::test_empty_order_list_raises` | 0 užsakymų | `EmptyOrderListError` |
-| `test_routing_service.py::test_time_includes_unload` | 3 stovai | 60 = 45 kelionės + 15 iškrovimo |
-| `test_client_isolation.py::test_orders_scoped` | `client_a` kontekstas | tik `client_a` užsakymai |
-| `test_client_isolation.py::test_cross_client_access_denied` | `client_b` užsakymas `client_a` kontekste | `CrossClientAccessError` |
-| `test_client_isolation.py::test_no_data_leak_between_clients` | Abi matricos | rezultatai skiriasi, jokio bendro talpyklos |
+| `test_marsruto_servisas.py::test_time_includes_unload` | 3 stovai | 60 = 45 kelionės + 15 iškrovimo |
+| `test_klientu_atskyrimas.py::test_orders_scoped` | `client_a` kontekstas | tik `client_a` užsakymai |
+| `test_klientu_atskyrimas.py::test_cross_client_access_denied` | `client_b` užsakymas `client_a` kontekste | `CrossClientAccessError` |
+| `test_klientu_atskyrimas.py::test_no_data_leak_between_clients` | Abi matricos | rezultatai skiriasi, jokio bendro talpyklos |
 
 Bendras skaičius: **11 testų** (reikalaujama mažiausiai 4). Visi tikrina konkrečius skaičius, ne tik „neiškelta klaida".
 
@@ -275,7 +275,7 @@ Komanda: `uv sync` → `uv run pytest`.
 | 1 | `pyproject.toml` + `uv sync` (pytest) | testai paleidžiami |
 | 2 | `domain/models.py`, `domain/errors.py` | modeliai |
 | 3 | `domain/optimizer.py` (NN + laikas) | branduolys |
-| 4 | `application/routing_service.py` | taisyklės |
+| 4 | `application/marsruto_servisas.py` | taisyklės |
 | 5 | `infrastructure/*` | CSV + kliento kontekstas |
 | 6 | `data/client_a`, `data/client_b` | pavyzdiniai duomenys |
 | 7 | `cli/app.py` + `src/main.py` | CLI |
@@ -302,9 +302,9 @@ Komanda: `uv sync` → `uv run pytest`.
 
 | Kriterijus | Balai | Failai |
 |---|---|---|
-| Pagrindinė funkcija | 1,50 | `domain/optimizer.py`, `application/routing_service.py`, `domain/errors.py` |
+| Pagrindinė funkcija | 1,50 | `domain/optimizer.py`, `application/marsruto_servisas.py`, `domain/errors.py` |
 | Kodo struktūra | 1,00 | `domain/` `application/` `infrastructure/` `cli/` |
 | Automatiniai testai | 0,50 | `tests/` (11 testų) |
-| Klientų atskyrimas | 0,50 | `infrastructure/client_repository.py`, `tests/test_client_isolation.py` |
+| Klientų atskyrimas | 0,50 | `infrastructure/kliento_duomenys.py`, `tests/test_klientu_atskyrimas.py` |
 | Paleidimas ir README | 0,50 | `README.md`, `pyproject.toml` |
 | **Iš viso** | **4,00** | |

@@ -77,8 +77,8 @@ tai, kad klaida neiškelta:
 |---|---|
 | `tests/test_optimizer.py` | įprastas atvejis (60 min), jau optimalus maršrutas, prastesnis kandidatas, lygaus ilgio atvejis, vienodi adresai |
 | `tests/test_errors.py` | nežinomas adresas, tuščias adresas, tuščias sąrašas, neteisingas pradinis maršrutas, blogas CSV |
-| `tests/test_routing_service.py` | 1–3 verslo taisyklės, pavyzdiniai duomenys 80 → 60 |
-| `tests/test_client_isolation.py` | klientų duomenų atskyrimas (6 testai) |
+| `tests/test_marsruto_servisas.py` | 1–3 verslo taisyklės, pavyzdiniai duomenys 80 → 60 |
+| `tests/test_klientu_atskyrimas.py` | klientų duomenų atskyrimas (6 testai) |
 | `tests/test_performance.py` | našumo kriterijus: 500 adresų < 5 s |
 
 **Klientų izoliacijos testas** (`test_cross_client_order_is_rejected_by_service`)
@@ -188,7 +188,7 @@ uv run kursinis --client client_b --data data
 `S -> Kaunas -> Vilnius -> Klaipeda -> Siauliai -> S` (170 min) →
 optimizuotas `S -> Vilnius -> Kaunas -> Siauliai -> Klaipeda -> S` (145 min).
 Rezultatai nesikerta su `client_a`, o bandymas apdoroti svetimą užsakymą
-metama `CrossClientAccessError` (žr. `tests/test_client_isolation.py`).
+metama `CrossClientAccessError` (žr. `tests/test_klientu_atskyrimas.py`).
 
 **5. Testai:**
 
@@ -207,10 +207,10 @@ src/kursinis/
 │   ├── errors.py      # verslo klaidų hierarchija
 │   └── optimizer.py   # artimiausias kaimynas, laiko skaičiavimas
 ├── application/
-│   └── routing_service.py   # verslo taisyklės ir validacija
+│   └── marsruto_servisas.py    # verslo taisyklės ir validacija
 ├── infrastructure/
-│   ├── csv_repository.py        # CSV nuskaitymas
-│   └── client_repository.py     # kliento kontekstas (multitenancy)
+│   ├── csv_duomenys.py         # CSV nuskaitymas
+│   └── kliento_duomenys.py     # kliento kontekstas (multitenancy)
 ├── cli/app.py         # argparse, išvestis
 └── __init__.py        # main() įėjimo taškas
 ```
@@ -225,7 +225,7 @@ failus, o duomenų sluoksnis (`infrastructure/`) neturi verslo taisyklių.
 | 1 | Maršrutas prasideda ir baigiasi sandėlyje `S` | `domain/optimizer.py` |
 | 2 | Rezultatas ne ilgesnis už pradinį maršrutą | `domain/optimizer.py: select_route` |
 | 3 | Kiekvienas adresas aplankomas vieną kartą | `domain/optimizer.py: validate_initial_route` |
-| 4 | Vienodi adresai apdorojami kaip esantys greta | `application/routing_service.py` |
+| 4 | Vienodi adresai apdorojami kaip esantys greta | `application/marsruto_servisas.py` |
 
 ---
 

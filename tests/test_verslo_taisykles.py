@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from kursinis.application.routing_service import RoutingService
+from kursinis.application.marsruto_servisas import RoutingService
 from kursinis.domain.errors import InvalidInitialRouteError
 from kursinis.domain.models import Order
-from kursinis.infrastructure.client_repository import ClientScopedRepository
+from kursinis.infrastructure.kliento_duomenys import ClientScopedRepository
 
 DATA_ROOT = Path(__file__).resolve().parents[1] / "data"
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import random
 import time
 
-from kursinis.application.routing_service import RoutingService
+from kursinis.application.marsruto_servisas import RoutingService
 from kursinis.domain.models import DistanceMatrix, Order
 
 MAX_ADDRESSES = 500

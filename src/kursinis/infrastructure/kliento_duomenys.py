@@ -12,7 +12,7 @@ from pathlib import Path
 
 from ..domain.errors import ClientDataError, CrossClientAccessError
 from ..domain.models import DistanceMatrix, Order
-from .csv_repository import (
+from .csv_duomenys import (
     ORDERS_FILE,
     TRAVEL_TIMES_FILE,
     read_distance_matrix,

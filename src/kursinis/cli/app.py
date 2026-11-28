@@ -11,10 +11,10 @@ import json
 import sys
 from pathlib import Path
 
-from ..application.routing_service import RoutingService
+from ..application.marsruto_servisas import RoutingService
 from ..domain.errors import RouteError
 from ..domain.models import Route
-from ..infrastructure.client_repository import ClientScopedRepository
+from ..infrastructure.kliento_duomenys import ClientScopedRepository
 
 
 def build_parser() -> argparse.ArgumentParser:
