@@ -54,7 +54,12 @@ def test_service_rejects_mixed_clients_in_one_batch():
 
 
 def test_no_data_leak_between_clients():
-    """Skirtingi klientai duoda skirtingus rezultatus – talpykla nesidalijama."""
+    """Matrica bendra, bet užsakymai skirtingi – rezultatai nesikerta.
+
+    Nuo tada, kai kelionės laikų matrica yra viena visiems klientams,
+    atskyrimo įrodymas remiasi ne matrica, o užsakymų priklausomybe
+    klientui: kiekvienas klientas maršrutą stato tik iš savo adresų.
+    """
     service = RoutingService()
 
     results = {}
@@ -66,6 +71,40 @@ def test_no_data_leak_between_clients():
 
     assert results["client_a"] != results["client_b"]
     assert set(results["client_a"][1:-1]).isdisjoint(results["client_b"][1:-1])
+
+
+def test_matrix_is_shared_between_clients():
+    """Viena bendra matrica aptarnauja abu klientus."""
+    repository_a = ClientScopedRepository("client_a", DATA_ROOT)
+    repository_b = ClientScopedRepository("client_b", DATA_ROOT)
+
+    assert repository_a.matrix_path == repository_b.matrix_path
+    assert repository_a.matrix_path == DATA_ROOT / "travel_times.csv"
+
+    matrix_a = repository_a.load_matrix()
+    matrix_b = repository_b.load_matrix()
+    assert matrix_a.known_addresses() == matrix_b.known_addresses()
+
+    # Bendra matrica apima abiejų klientų tinklus...
+    assert {"Klaipeda", "Pilies g. 12"} <= matrix_a.known_addresses()
+    assert matrix_a.minutes("Klaipeda", "Pilies g. 12") > 0
+
+    # ...o užsakymai lieka atskiruose kliento kataloguose.
+    assert repository_a.orders_path != repository_b.orders_path
+    assert repository_a.orders_path.parent.name == "client_a"
+
+
+def test_shared_matrix_does_not_bypass_client_scope():
+    """Bendroje matricoje esant svetimam adresui, svetimas užsakymas vis tiek atmetamas."""
+    repository_a = ClientScopedRepository("client_a", DATA_ROOT)
+    matrix = repository_a.load_matrix()
+    foreign_order = ClientScopedRepository("client_b", DATA_ROOT).load_orders()[0]
+
+    # Adresas matricoje yra (matrica bendra)...
+    assert matrix.has(foreign_order.address)
+    # ...bet užsakymas client_a kontekste neapdorojamas.
+    with pytest.raises(CrossClientAccessError):
+        RoutingService().optimize("client_a", [foreign_order], matrix)
 
 
 def test_repository_rejects_order_owned_by_other_client(matrix):

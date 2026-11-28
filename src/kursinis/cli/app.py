@@ -30,7 +30,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--data",
         default="data",
-        help="Katalogas su klientų duomenimis (numatytasis: data).",
+        help=(
+            "Katalogas su bendra kelionės laikų matrica (travel_times.csv) ir "
+            "klientų užsakymais (numatytasis: data)."
+        ),
     )
     parser.add_argument(
         "--unload",

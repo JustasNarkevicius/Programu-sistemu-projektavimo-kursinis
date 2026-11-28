@@ -13,6 +13,10 @@ dist/
 .coverage
 htmlcov/
 
+# Įrankių podėliai
+.ruff_cache/
+.mypy_cache/
+
 # IDE
 .idea/
 

@@ -76,7 +76,9 @@ class DistanceMatrix:
         try:
             return self._times[(source, target)]
         except KeyError:
-            unknown = source if (source, target) not in self._times else target
+            # Klaidoje įvardijamas tas taškas, kurio matricoje tikrai nėra:
+            # jei šaltinis žinomas, kaltas yra tikslas (ir atvirkščiai).
+            unknown = target if self.has(source) else source
             raise UnknownAddressError(unknown) from None
 
     def known_addresses(self) -> set[str]:

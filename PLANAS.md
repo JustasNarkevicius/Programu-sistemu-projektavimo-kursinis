@@ -2,22 +2,29 @@
 
 Projektas: **Užsakymų pristatymų maršrutų optimizavimas**
 Pagrindas: `1 etapas.docx` (projektavimo dokumentas) + `II-uzduoties-reikalavimai.pdf`
-Stack'as: Python 3.14, `uv 0.13.10`, `pytest`, stdlib `csv` / `argparse` (be išorinių priklausomybių)
+Stack'as: Python 3.14, `uv 0.13.10`, `pytest`, stdlib `csv` / `argparse`, `streamlit` (papildoma sąsaja)
+
+> **Būsena 2026-11-28: planas įgyvendintas.** Šis failas likęs kaip
+> projektavimo istorija; žemiau esanti „0. Dabartinė būsena“ atspindi
+> pradinę padėtį *prieš* darbą. Faktinė būsena: 37 testai (`uv run pytest`
+> → 37 passed), CLI + Streamlit sąsaja, `src/main.py` paliktas kaip
+> alternatyvus įėjimas, pavyzdiniai duomenys 20 (client_a) ir 12 (client_b)
+> užsakymų. Aktuali dokumentacija – `README.md`.
 
 ---
 
-## 0. Dabartinė būsena
+## 0. Pradinė būsena (2026-11-14, prieš darbą)
 
-| Failas | Būsena |
-|---|---|
-| `src/main.py` | PyCharm šablonas (`print_hi`) — **ištrinti** |
-| `src/kursinis/__init__.py` | `print("Hello from kursinis!")` — pakeisti į `main()` įėjimo tašką |
-| `pyproject.toml` | Švarus, bet `dependencies = []` (nėra pytest) |
-| `README.md` | Tuščias (0 baitų) |
-| Testai | Nėra |
-| `[tool.pytest]` / paieškos keliai | Nesukonfigūruota |
+| Failas | Buvo | Dabar |
+|---|---|---|
+| `src/main.py` | PyCharm šablonas (`print_hi`) | alternatyvus įėjimas, deleguoja į `kursinis.main` |
+| `src/kursinis/__init__.py` | `print("Hello from kursinis!")` | `main()` įėjimo taškas |
+| `pyproject.toml` | `dependencies = []` | `pytest` (dev grupė) + `streamlit` |
+| `README.md` | Tuščias (0 baitų) | pilna dokumentacija (reikalavimai, demo, pagrindimai) |
+| Testai | Nėra | 37 testai `tests/` kataloge |
+| `[tool.pytest]` / paieškos keliai | Nesukonfigūruota | `testpaths = ["tests"]`, `pythonpath = ["src"]` |
 
-Išvada: kurti nuo nulio.
+Išvada tuomet buvo: kurti nuo nulio — įgyvendinta.
 
 ---
 
@@ -29,12 +36,11 @@ Kursinis/
 ├── pyproject.toml                     # + pytest dev dependency
 ├── PLANAS.md
 ├── data/
+│   ├── travel_times.csv               # VIENA bendra matrica (visi klientai)
 │   ├── client_a/
-│   │   ├── orders.csv                 # užsakymai (order_id, address, client_id)
-│   │   └── travel_times.csv           # kelionės laikų matrica minutėmis
+│   │   └── orders.csv                 # užsakymai (order_id, address, client_id)
 │   └── client_b/
-│       ├── orders.csv
-│       └── travel_times.csv
+│       └── orders.csv
 ├── src/kursinis/
 │   ├── __init__.py                    # main() įėjimo taškas
 │   ├── config.py                      # UNLOAD_MINUTES = 5, kelių konfigūracija
@@ -157,13 +163,13 @@ Pagrindimas: NN negarantuoja globalaus optimumo, todėl prastesnio arba tokio pa
 ```python
 class ClientScopedRepository:
     def __init__(self, client_id: str, data_root: Path): ...
-    def load_orders(self) -> list[Order]
-    def load_matrix(self) -> DistanceMatrix
+    def load_orders(self) -> list[Order]       # data/<client>/orders.csv
+    def load_matrix(self) -> DistanceMatrix    # data/travel_times.csv (bendra)
 
-    def _assert_order_owned(self, order)      # order.client_id != self.client_id → CrossClientAccessError
+    def _assert_owned(self, order)             # order.client_id != self.client_id → CrossClientAccessError
 ```
 
-- Du pavyzdiniai klientai: `client_a`, `client_b` (skirtingos matricos, todėl rezultatai **skiriasi** — tai parodo realų atskyrimą).
+- Du pavyzdiniai klientai: `client_a`, `client_b` (planuota: skirtingos matricos). **Faktiškai matrica viena bendra** (žr. §15), todėl atskyrimą parodo ne skirtingos matricos, o skirtingi užsakymai ir `client_id` patikra.
 - **Atskyrimą užtikrina logika, ne failo vieta:** kiekvienas `Order` turi `client_id`, repozitorija atmeta svetimus įrašus su `CrossClientAccessError`. Net jei `client_a` CSV byloje atsirastų `client_b` užsakymas, jis bus atmestas, o ne tyliai apdorotas.
 - Paslėpimas UI nelaikomas apsauga — testuojama tiesiai per servisą.
 
@@ -176,7 +182,8 @@ class ClientScopedRepository:
 
 ## 6. Pavyzdiniai duomenys (`data/`)
 
-**`data/client_a/travel_times.csv`** — I etapo matrica:
+**I etapo pavyzdinė matrica** (naudojama testų fixture `conftest.py`, o ne
+CSV failo):
 ```csv
 from,to,minutes
 S,A,10
@@ -188,7 +195,7 @@ B,C,10
 ```
 (simetrinė — užpildoma automatiškai; `S`↔`S`, taškas su savimi = 0)
 
-**`data/client_a/orders.csv`**
+**`data/client_a/orders.csv`** (pavyzdys; realiai 20 eilučių)
 ```csv
 order_id,address,client_id
 1,A,client_a
@@ -196,9 +203,11 @@ order_id,address,client_id
 3,C,client_a
 ```
 
-**`data/client_b/`** — kita, savarankiška matrica ir 3–4 užsakymai (skirtingi adresai ir laikai), kad demo aiškiai skirtųsi.
+**`data/client_b/orders.csv`** — 12 Lietuvos miestų užsakymai (realios
+koordinatės). Kelionės laikų matrica **viena bendra** `data/travel_times.csv`
+abiem klientams (planuota buvo po vieną kiekvienam — žr. §15).
 
-**Laukiama `client_a` išvestis:** pradinis `S→C→A→B→S` = **80 min**, optimizuotas `S→A→B→C→S` = **60 min**, `improved=True`.
+**`client_a` išvestis su pavyzdiniais duomenimis:** 20 užsakymų, pradinis **679 min** → optimizuotas **446 min**. I etapo pavyzdys (matrica A/B/C) 80 → 60 min tikrinamas `test_verslo_taisykles.py` su fixture duomenimis.
 
 ---
 
@@ -208,14 +217,16 @@ order_id,address,client_id
 uv run kursinis --client client_a --data data --initial-route C,A,B
 ```
 
-Išvestis:
+Išvestis (realus formatas; su pavyzdiniais duomenimis – 679 → 446 min):
 ```
-Klientas: client_a
-Pradinis maršrutas:  S -> C -> A -> B -> S   80 min
-Optimizuotas:        S -> A -> B -> C -> S   60 min   (sutaupyta 20 min)
+Klientas:        client_a
+Užsakymų:        20 (iškrovimas 5 min / užsakymas)
+Pradinis:        S -> ... -> S                                      679 min
+Optimizuotas:    S -> ... -> S                                      446 min
+Sutaupyta:       233 min
 ```
-Klaidos → `stderr`, išėjimo kodas `1`, lietuviškas pranešimas (pvz. `Nepavyko: adresas "D" nerastas matricoje`).
-`--compact` / `--json` (pasirinktinai) rezultatui mašiniškai skaityti.
+Klaidos → `stderr`, išėjimo kodas `1`, lietuviškas pranešimas (realus formatas: `Klaida: Adresas 'D' nerastas kelionės laikų matricoje – maršrutas negeneruojamas.`).
+`--json` (pasirinktinai) rezultatui mašiniškai skaityti. `--compact` neįgyvendintas – jo vaidmenį atlieka `--json`.
 
 ---
 
@@ -235,13 +246,25 @@ Klaidos → `stderr`, išėjimo kodas `1`, lietuviškas pranešimas (pvz. `Nepav
 | `test_klientu_atskyrimas.py::test_cross_client_access_denied` | `client_b` užsakymas `client_a` kontekste | `CrossClientAccessError` |
 | `test_klientu_atskyrimas.py::test_no_data_leak_between_clients` | Abi matricos | rezultatai skiriasi, jokio bendro talpyklos |
 
-Bendras skaičius: **11 testų** (reikalaujama mažiausiai 4). Visi tikrina konkrečius skaičius, ne tik „neiškelta klaida".
+Planuota 11 testų (reikalaujama mažiausiai 4), visi tikrina konkrečius
+skaičius, ne tik „neiškelta klaida“.
+
+**Faktiškai įgyvendinta 37 testai** (`uv run pytest` → 37 passed). Planuoti
+pavadinimai buvo sutrumpinti ir dalis išskaidyta, o papildomai atsirado
+`test_web_sasaja.py` (4 testai Streamlit pagalbinėms funkcijoms),
+`test_performance.py` (500 adresų < 5 s) ir klaidos pranešimo testas
+(`test_unknown_address_error_names_the_missing_address`). Failas
+`test_marsruto_servisas.py` pervadintas į `test_verslo_taisykles.py`, o
+`test_optimizer.py::test_regular_case` – į
+`test_regular_case_returns_expected_sequence_and_exact_time`.
 
 ---
 
 ## 9. `pyproject.toml` pakeitimai
 
 ```toml
+dependencies = ["streamlit>=1.67.0"]
+
 [dependency-groups]
 dev = ["pytest>=8.3"]
 
@@ -250,6 +273,7 @@ testpaths = ["tests"]
 pythonpath = ["src"]
 ```
 
+`streamlit` atsirado vėliau, pridėjus papildomą grafinę sąsają (žr. §14).
 Komanda: `uv sync` → `uv run pytest`.
 
 ---
@@ -261,9 +285,9 @@ Komanda: `uv sync` → `uv run pytest`.
 3. Įdiegimas: `uv sync`
 4. Paleidimas viena komanda: `uv run kursinis --client client_a --data data`
 5. Testai: `uv run pytest`
-6. Pavyzdiniai duomenys (CSV formatas + `client_a` 80→60 paaiškinimas)
+6. Pavyzdiniai duomenys (CSV formatas + `client_a` 679 → 446 min, I etapo 80 → 60 min pavyzdys)
 7. Demonstravimo žingsniai: normalus atvejis → klaidos atvejis (`--initial-route` su nežinomu adresu) → klientų atskyrimas (tas pats paleidimas su `client_b`) → testų paleidimas
-8. Sprendimų pagrindimas: NN heuristika, kodėl grąžinamas pradinis maršrutas, kodėl CSV matrica (I etapo sprendimas), kodėl atsisakyta Streamlit
+8. Sprendimų pagrindimas: NN heuristika, kodėl grąžinamas pradinis maršrutas, kodėl CSV matrica (I etapo sprendimas), technologijų pasirinkimo pagrindimas (Python 3.14, stdlib, pytest, uv, Streamlit)
 9. API raktų nereikia (AI sistemos funkcionalumo dalis — ne)
 
 ---
@@ -279,10 +303,10 @@ Komanda: `uv sync` → `uv run pytest`.
 | 5 | `infrastructure/*` | CSV + kliento kontekstas |
 | 6 | `data/client_a`, `data/client_b` | pavyzdiniai duomenys |
 | 7 | `cli/app.py` + `src/main.py` | CLI |
-| 8 | `tests/*` (11 testų) | žalias `pytest` |
+| 8 | `tests/*` (11 testų) | žalias `pytest` — realiai 37 testai |
 | 9 | `README.md` | dokumentacija |
 | 10 | Rankinis patikrinimas: 80 → 60, klaida, `client_a` vs `client_b` | demo veikia |
-| 11 | `git commit` + `git push` į GitHub | pateikta |
+| 11 | `git commit` + `git push` į GitHub | commit'inti 5 commitai; **`git push` neatliktas** – remote nesukonfigūruotas |
 
 ---
 
@@ -290,7 +314,7 @@ Komanda: `uv sync` → `uv run pytest`.
 
 | Rizika | Sprendimas |
 |---|---|
-| Terminas buvo **2026-11-16**, o `Notes` yra **2026-10-19 patikslinimas** — ar vertinimas nepavėluotas | Pasitikrinti Moodle/GitHub būseną prieš atsiskaitymą |
+| Terminas buvo **2026-11-16**, o `Notes` yra **2026-10-19 patikslinimas** — ar vertinimas nepavėluotas | Pasitikrinti Moodle/GitHub būseną prieš atsiskaitymą. **Faktas 2026-11-28: terminas praėjęs 12 d.** → pagal vertinimą -1…-2 balai |
 | 500 adresų per 5 s (4 skyriaus našumo kriterijus) | NN yra O(n²) — 500 adresų ≈ 250k palyginimų, tikrai < 1 s; galima pridėti `performance` testą kaip bonusą |
 | Nesimetrinės matricos CSV | Nuskaitymas užpildo abi kryptis; privaloma dokumentuoti README |
 | Artimiausias kaimynas gali duoti prastesnį rezultatą | **Sprendimo taisyklė**: grąžinamas pradinis maršrutas + `improved=False` (jau apibrėžta 3 skyriuje) |
@@ -303,8 +327,48 @@ Komanda: `uv sync` → `uv run pytest`.
 | Kriterijus | Balai | Failai |
 |---|---|---|
 | Pagrindinė funkcija | 1,50 | `domain/optimizer.py`, `application/marsruto_servisas.py`, `domain/errors.py` |
-| Kodo struktūra | 1,00 | `domain/` `application/` `infrastructure/` `cli/` |
-| Automatiniai testai | 0,50 | `tests/` (11 testų) |
+| Kodo struktūra | 1,00 | `domain/` `application/` `infrastructure/` `cli/` `web/` |
+| Automatiniai testai | 0,50 | `tests/` (37 testai) |
 | Klientų atskyrimas | 0,50 | `infrastructure/kliento_duomenys.py`, `tests/test_klientu_atskyrimas.py` |
 | Paleidimas ir README | 0,50 | `README.md`, `pyproject.toml` |
 | **Iš viso** | **4,00** | |
+
+---
+
+## 14. Papildymai po plano (2026-11-18 … 2026-11-28)
+
+| Pakeitimas | Priežastis |
+|---|---|
+| `web/app.py` (Streamlit sąsaja) | Reikalavimai leidžia CLI, bet vizuali sąsaja palengvina demonstravimą; logika nepakartota – kviečiamas tas pats `RoutingService` |
+| Pavyzdiniai duomenys padidinti: `client_a` 20, `client_b` 12 | 3 adresų pavyzdys per mažas rodyti realų optimizavimo efektą (679 → 446, 2172 → 1012 min) |
+| `test_performance.py` | 4 skyriaus našumo kriterijus (500 adresų < 5 s) dabar užrakintas testu, ne tik skaičiavimu |
+| Failų pavadinimai lietuviški (`marsruto_servisas.py`, `kliento_duomenys.py`, `csv_duomenys.py`) | Skaitymas atitinka darbo kalbą ir domeno terminus |
+| `DistanceMatrix.minutes` klaidos pranešimo pataisa | Anksčiau, kai matricoje nebuvo nė vienos krypties, klaida įvardydavo *šaltinį* (dažnai teisingą adresą). Dabar įvardijamas tikrai nežinomas taškas; užrakinta `test_errors.py::test_unknown_address_error_names_the_missing_address` |
+
+---
+
+## 15. Viena bendra kelionės laikų matrica (2026-11-28)
+
+**Pakeitimas:** matrica perkelta iš `data/<client>/travel_times.csv` į vieną
+`data/travel_times.csv`, bendrą visiems klientams. Užsakymai lieka klientų
+kataloguose (`data/<client>/orders.csv`).
+
+| Kas | Anksčiau | Dabar |
+|---|---|---|
+| Matrica | dvi atskiros (210 ir 78 eilučių) | viena bendra: 32 adresai, 528 poros |
+| Kodo vieta | `data/<client>/travel_times.csv` | `data/travel_times.csv` |
+| `ClientScopedRepository.load_matrix()` | skaitė kliento katalogą | skaito bendrą failą (`self.matrix_path`) |
+| Atskyrimo įrodymas | „skirtingos matricos“ + `client_id` | `client_id` patikra (`_assert_owned`), matrica bendra |
+| Testai | 6 izoliacijos testai | 8 (pridėti bendros matricos testai) |
+
+**Duomenų sudarymas** (`tools/build_shared_matrix.py`): sujungiamos abiejų
+klientų matricos; poros tarp skirtingų tinklų (Vilniaus gatvė ↔ kitas miestas)
+užpildomos keliu per sandėlį `t(A,B) = t(A,S) + t(S,B)` – 240 tokių porų.
+Klientų vidiniai laikai nekeisti, todėl rezultatai išlieka 679 → 446 ir
+2172 → 1012 min.
+
+**Kodėl taip:** kelionės laikas yra fizinė kelių tinklo savybė, ne kliento
+duomenys, todėl laikyti po kopiją kiekvienam klientui nėra prasmės. Svarbu,
+kad atskyrimas ir toliau remiasi logika, o ne duomenų slėpimu: matricoje yra
+ir kito kliento adresų, bet svetimas užsakymas vis tiek atmetamas
+(`test_shared_matrix_does_not_bypass_client_scope`).

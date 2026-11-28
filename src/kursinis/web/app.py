@@ -33,7 +33,11 @@ DATA_ROOT = Path(__file__).resolve().parents[3] / "data"
 
 @st.cache_data(show_spinner=False)
 def available_clients(data_root: str) -> list[str]:
-    """Klientai = poaplankiai, turintys ``orders.csv``."""
+    """Klientai = poaplankiai, turintys ``orders.csv``.
+
+    Kelionės laikų matrica yra bendra (``<data_root>/travel_times.csv``),
+    todėl kliento kataloge ieškoma tik užsakymų.
+    """
     root = Path(data_root)
     if not root.is_dir():
         return []
@@ -118,7 +122,9 @@ def main() -> None:
     st.title("Pristatymų maršrutų optimizavimas")
     st.caption(
         "Maršrutas pradedamas ir baigiamas sandėlyje "
-        f"(`{WAREHOUSE_KEY}`), naudojamas artimiausio kaimyno algoritmas."
+        f"(`{WAREHOUSE_KEY}`), naudojamas artimiausio kaimyno algoritmas. "
+        "Kelionės laikų matrica yra viena bendra visiems klientams, "
+        "o užsakymai – tik to kliento."
     )
 
     clients = available_clients(str(DATA_ROOT))

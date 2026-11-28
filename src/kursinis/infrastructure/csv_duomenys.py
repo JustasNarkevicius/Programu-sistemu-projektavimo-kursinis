@@ -1,8 +1,9 @@
 """CSV duomenų nuskaitymas.
 
 Formatai:
-* ``orders.csv``       – ``order_id,address,client_id``
-* ``travel_times.csv`` – ``from,to,minutes`` (simetriška matrica)
+* ``data/travel_times.csv``       – ``from,to,minutes`` (bendra, simetriška
+  matrica visiems klientams)
+* ``data/<client>/orders.csv``    – ``order_id,address,client_id``
 """
 
 from __future__ import annotations

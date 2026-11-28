@@ -77,3 +77,16 @@ def test_malformed_orders_csv_raises_client_data_error(tmp_path: Path):
 
     with pytest.raises(ClientDataError, match="order_id,address,client_id"):
         read_orders(path)
+
+
+def test_unknown_address_error_names_the_missing_address(matrix):
+    """Klaidos pranešimas įvardija nežinomą tašką, o ne žinomą kaimyną.
+
+    ``matrix`` fixture turi S, A, B, C. Jei poros matricoje nėra, kaltas
+    turi būti tas taškas, kurio matricoje tikrai nėra.
+    """
+    with pytest.raises(UnknownAddressError, match="'Z'"):
+        matrix.minutes("A", "Z")
+
+    with pytest.raises(UnknownAddressError, match="'Z'"):
+        matrix.minutes("Z", "A")
