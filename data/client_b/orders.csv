@@ -1,5 +1,13 @@
 order_id,address,client_id
-K1,Kaunas,client_b
-K2,Vilnius,client_b
-K3,Klaipeda,client_b
-K4,Siauliai,client_b
+K1,Klaipeda,client_b
+K2,Alytus,client_b
+K3,Vilnius,client_b
+K4,Marijampole,client_b
+K5,Ukmerge,client_b
+K6,Panevezys,client_b
+K7,Kaunas,client_b
+K8,Siauliai,client_b
+K9,Taurage,client_b
+K10,Plunge,client_b
+K11,Utena,client_b
+K12,Telsiai,client_b

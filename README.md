@@ -44,10 +44,10 @@ Laukiama išvestis:
 
 ```
 Klientas:        client_a
-Užsakymų:        3 (iškrovimas 5 min / užsakymas)
-Pradinis:        S -> C -> A -> B -> S                 80 min
-Optimizuotas:    S -> A -> B -> C -> S                 60 min
-Sutaupyta:       20 min
+Užsakymų:        20 (iškrovimas 5 min / užsakymas)
+Pradinis:        S -> Seimyniskiu g. 3 -> ... -> S                     679 min
+Optimizuotas:    S -> Basanaviciaus g. 30 -> ... -> S                  446 min
+Sutaupyta:       233 min
 ```
 
 ### Parametrai
@@ -93,7 +93,7 @@ Sąsaja turi `src/` `sys.path` atsarginį variantą, todėl veikia ir be
 uv run pytest
 ```
 
-Laukiama: `34 passed`.
+Laukiama: `36 passed`.
 
 Testai tikrina konkrečius rezultatus (tikslūs skaičiai ir sekos), o ne tik
 tai, kad klaida neiškelta:
@@ -102,7 +102,7 @@ tai, kad klaida neiškelta:
 |---|---|
 | `tests/test_optimizer.py` | įprastas atvejis (60 min), jau optimalus maršrutas, prastesnis kandidatas, lygaus ilgio atvejis, vienodi adresai |
 | `tests/test_errors.py` | nežinomas adresas, tuščias adresas, tuščias sąrašas, neteisingas pradinis maršrutas, blogas CSV |
-| `tests/test_marsruto_servisas.py` | 1–3 verslo taisyklės, pavyzdiniai duomenys 80 → 60 |
+| `tests/test_verslo_taisykles.py` | 1–3 verslo taisyklės, I etapo pavyzdys 80 → 60, pavyzdinių duomenų dydžiai |
 | `tests/test_klientu_atskyrimas.py` | klientų duomenų atskyrimas (6 testai) |
 | `tests/test_performance.py` | našumo kriterijus: 500 adresų < 5 s |
 | `tests/test_web_sasaja.py` | Streamlit sąsajos pagalbinės funkcijos (4 testai) |
@@ -118,10 +118,10 @@ paslėpimas.
 
 ```
 data/
-├── client_a/          # I etapo pavyzdys
+├── client_a/          # 20 Vilniaus miesto adresų, 210 matricos eilučių
 │   ├── orders.csv
 │   └── travel_times.csv
-└── client_b/          # antras klientas su savo matrica
+└── client_b/          # 12 Lietuvos miestų, 78 matricos eilučių
     ├── orders.csv
     └── travel_times.csv
 ```
@@ -130,99 +130,109 @@ data/
 
 ```csv
 order_id,address,client_id
-1,C,client_a
-2,A,client_a
-3,B,client_a
+1,Seimyniskiu g. 3,client_a
+2,Pylimo g. 18,client_a
+3,Zirmunu g. 70,client_a
+...
 ```
 
-Įvedimo tvarka svarbi: ji sudaro **pradinį (neoptimizuotą) maršrutą**.
-`client_a` atveju `S -> C -> A -> B -> S`.
+Įvedimo tvarka svarbi: ji sudaro **pradinį (neoptimizuotą) maršrutą**. Todėl
+`client_a` užsakymai CSV faile išdėstyti sąmoningai neoptimalia tvarka –
+optimizavimas turi ką pagerinti.
 
 ### `travel_times.csv`
 
 ```csv
 from,to,minutes
-S,A,10
-S,B,15
-S,C,20
-A,B,5
-A,C,25
-B,C,10
+S,Gedimino pr. 1,26
+S,Konstitucijos pr. 5,15
+Gedimino pr. 1,Konstitucijos pr. 5,7
+...
+Gedimino pr. 1,Pilies g. 12,6
 ```
 
 Matrica laikoma simetriška: `A -> B` ir `B -> A` kainuoja tiek pat, todėl CSV
 pateikiama tik viena kryptis. Sandėlio raktas – `S`.
 
-### `client_a` skaičiavimas
+**Kaip generuoti duomenys.** `client_a` laikai sugeneruoti atsitiktinai, bet
+išlaikant trikampio nelygybę (kelias tarp dviejų taškų niekada ilgesnis už
+kelią per sandėlį) – todėl skaičiai atrodo realistiškai. `client_b` laikai
+apskaičiuoti pagal realias miestų koordinates (Haversine × 1,25 kelio
+vingiavimui, 70 km/h).
 
-| Maršrutas | Skaičiavimas | Laikas |
-|---|---|---|
-| Pradinis | S→C (20) + 5 + C→A (25) + 5 + A→B (5) + 5 + B→S (15) | **80 min** |
-| Optimizuotas | S→A (10) + 5 + A→B (5) + 5 + B→C (10) + 5 + C→S (20) | **60 min** |
+### Rezultatai su pavyzdiniais duomenimis
+
+| Klientas | Užsakymų | Pradinis | Optimizuotas | Sutaupyta |
+|---|---|---|---|---|
+| `client_a` | 20 | 679 min | 446 min | **233 min** |
+| `client_b` | 12 | 2172 min | 1012 min | **1160 min** |
 
 ---
 
 ## Demonstravimo žingsniai
 
-**1. Įprastas scenarijus (80 → 60 min):**
+**1. Įprastas scenarijus – 20 užsakymų, 679 → 446 min:**
 
 ```bash
 uv run kursinis --client client_a --data data
 ```
 
-**2. Klausimų atvejis – pradinis maršrutas jau optimalus:**
-
-```bash
-uv run kursinis --client client_a --data data --initial-route A,B,C
+```
+Klientas:        client_a
+Užsakymų:        20 (iškrovimas 5 min / užsakymas)
+Pradinis:        S -> Seimyniskiu g. 3 -> Pylimo g. 18 -> ... -> S   679 min
+Optimizuotas:    S -> Basanaviciaus g. 30 -> Vokieciu g. 22 -> ... -> S  446 min
+Sutaupyta:       233 min
 ```
 
-Rezultatas: `improved=False`, seka nepakeista, laikas 60 min. Sistema
-nepatvirtina pagerinimo, kurio nėra.
+Tas pats per Streamlit: `uv run streamlit run src/kursinis/web/app.py`.
+
+**2. Ribinis atvejis – pradinis maršrutas jau optimalus:**
+
+Sąsajoje įvedus optimizuotą seką kaip pradinę, `improved=False` ir laikas
+nekinta: sistema nepatvirtina pagerinimo, kurio nėra.
 
 **3. Klaidos atvejis – adresas, kurio nėra matricoje:**
 
 ```bash
-uv run kursinis --client client_a --data data --initial-route A,B,D
+uv run kursinis --client client_a --data data --initial-route "Seimyniskiu g. 3,Nera tokio"
 ```
 
 Išėjimas (į `stderr`, išėjimo kodas `1`):
 
 ```
-Klaida: Adresas 'B' nerastas kelionės laikų matricoje – maršrutas negeneruojamas.
+Klaida: Adresas 'Seimyniskiu g. 3' nerastas kelionės laikų matricoje – maršrutas negeneruojamas.
 ```
 
 Maršrutas negeneruojamas, o ne grąžinamas dalinis rezultatas.
 
-Kitas klaidos atvejis – pradinis maršrutas su svetimu, bet matricoje esančiu
-adresu:
+**4. Klaidos atvejis – pradiniame maršrute trūksta adresų:**
 
 ```bash
-uv run kursinis --client client_a --data data --initial-route A,C
+uv run kursinis --client client_a --data data --initial-route "Seimyniskiu g. 3,Pylimo g. 18"
 ```
 
 ```
-Klaida: Neteisingas pradinis maršrutas: adresai neatitinka užsakymų (trūksta adresų: ['B']).
+Klaida: Neteisingas pradinis maršrutas: adresai neatitinka užsakymų (trūksta adresų (18): ['Antakalnio g. 45', 'Basanaviciaus g. 30', 'Dominikonu g. 15'] ir kiti).
 ```
 
-**4. Klientų duomenų atskyrimas:**
+Ilgi sąrašai sutrumpinami iki trijų adresų, kad pranešimas liktų įskaitomas.
+
+**5. Klientų duomenų atskyrimas:**
 
 ```bash
 uv run kursinis --client client_b --data data
 ```
 
-`client_b` turi savo 4 užsakymus ir savo matricą: pradinis
-`S -> Kaunas -> Vilnius -> Klaipeda -> Siauliai -> S` (170 min) →
-optimizuotas `S -> Vilnius -> Kaunas -> Siauliai -> Klaipeda -> S` (145 min).
-Rezultatai nesikerta su `client_a`, o bandymas apdoroti svetimą užsakymą
-metama `CrossClientAccessError` (žr. `tests/test_klientu_atskyrimas.py`).
+`client_b` turi savo 12 miestų ir savo matricą: 2172 min → 1012 min. Rezultatai
+nesikerta su `client_a`, o bandymas apdoroti svetimą užsakymą meta
+`CrossClientAccessError` (žr. `tests/test_klientu_atskyrimas.py`).
 
-**5. Testai:**
+**6. Testai:**
 
 ```bash
 uv run pytest
 ```
-
----
 
 ## Kodo struktūra
 

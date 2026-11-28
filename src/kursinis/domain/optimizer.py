@@ -97,18 +97,26 @@ def validate_initial_route(
         )
 
     if set(stops) != expected:
-        missing = expected - set(stops)
-        extra = set(stops) - expected
+        missing = sorted(expected - set(stops))
+        extra = sorted(set(stops) - expected)
         details = []
         if missing:
-            details.append(f"trūksta adresų: {sorted(missing)}")
+            details.append(_summarise("trūksta adresų", missing))
         if extra:
-            details.append(f"nereikalingi adresai: {sorted(extra)}")
+            details.append(_summarise("nereikalingi adresai", extra))
         raise InvalidInitialRouteError(
             "adresai neatitinka užsakymų (" + "; ".join(details) + ")."
         )
 
     return tuple(inner)
+
+
+def _summarise(label: str, items: list[str], limit: int = 3) -> str:
+    """Sutrumpina ilgą adresų sąrašą, kad pranešimas liktų įskaitomas."""
+    if len(items) <= limit:
+        return f"{label}: {items}"
+    shown = items[:limit]
+    return f"{label} ({len(items)}): {shown} ir kiti"
 
 
 def select_route(

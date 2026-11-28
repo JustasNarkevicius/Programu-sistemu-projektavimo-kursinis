@@ -1,4 +1,21 @@
 order_id,address,client_id
-1,C,client_a
-2,A,client_a
-3,B,client_a
+1,Seimyniskiu g. 3,client_a
+2,Pylimo g. 18,client_a
+3,Zirmunu g. 70,client_a
+4,Dominikonu g. 15,client_a
+5,Saltoniskiu g. 25,client_a
+6,Kalvariju g. 55,client_a
+7,Konstitucijos pr. 5,client_a
+8,Gedimino pr. 1,client_a
+9,Vokieciu g. 22,client_a
+10,Laisves pr. 60,client_a
+11,Stikliu g. 6,client_a
+12,Ukmerges g. 120,client_a
+13,Antakalnio g. 45,client_a
+14,Jogailos g. 8,client_a
+15,Basanaviciaus g. 30,client_a
+16,Vilniaus g. 20,client_a
+17,Tilto g. 4,client_a
+18,Pilies g. 12,client_a
+19,Traku g. 9,client_a
+20,Savanoriu pr. 80,client_a
