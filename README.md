@@ -5,8 +5,16 @@ iš nepriskirtų užsakymų ir kelionės laikų matricos sugeneruoja optimaliaus
 pristatymo maršrutą, kuris prasideda ir pasibaigia sandėlyje.
 
 Pagrindinis modulis – **maršruto generavimas** artimiausio kaimyno (nearest
-neighbour) algoritmu. Pagalbinės funkcijos: maršruto koregavimas (pradinio
-maršruto palyginimas) ir maršrutų peržiūra (CLI išvestis).
+neighbour) algoritmu su keliais atsitiktiniais paleidimais ir 2-opt
+pagerinimu. Maršrutas generuojamas **iš naujo kiekvieną kartą**: pradinė
+(palyginimo) seka imama atsitiktinai, o kandidatai renkami atsitiktinai
+kokybės ribose, todėl pasikartoję paleidimai duoda skirtingus sprendinius.
+
+Užsakymai taip pat gali būti generuojami atsitiktinai iš **didelės
+bibliotekos** (`data/orders_library.csv`, 541 užsakymas 120 adresų).
+Generavimą galima kviesti kiek nori kartų – tiek CLI (`--generate N`), tiek
+Streamlit sąsajoje (mygtukas „🎲 Generuoti naujus užsakymus“) – ir **prieš**
+maršruto optimizavimą.
 
 ---
 
@@ -37,17 +45,24 @@ režimu.
 ## Paleidimas (viena komanda)
 
 ```bash
-uv run kursinis --client client_a --data data
+uv run kursinis --client client_a --data data --seed 0
 ```
 
-Laukiama išvestis:
+Laukiama išvestis (be `--seed` skaičiai kas kartą kiti – generavimas
+atsitiktinis):
 
 ```
 Klientas:        client_a
 Užsakymų:        20 (iškrovimas 5 min / užsakymas)
-Pradinis:        S -> Seimyniskiu g. 3 -> ... -> S                     679 min
-Optimizuotas:    S -> Basanaviciaus g. 30 -> ... -> S                  446 min
-Sutaupyta:       233 min
+Pradinis:        S -> Stikliu g. 6 -> ... -> S                         681 min
+Optimizuotas:    S -> Basanaviciaus g. 30 -> ... -> S                  381 min
+Sutaupyta:       300 min
+```
+
+Atsitiktiniai užsakymai iš bibliotekos (generuoti galima kiek nori kartų):
+
+```bash
+uv run kursinis --client client_a --data data --generate 12 --seed 4
 ```
 
 ### Parametrai
@@ -55,9 +70,12 @@ Sutaupyta:       233 min
 | Parametras | Reikšmė | Numatytasis |
 |---|---|---|
 | `--client` | kliento identifikatorius (privalomas) | – |
-| `--data` | katalogas su klientų duomenimis | `data` |
+| `--data` | katalogas su matrica, biblioteka ir klientų užsakymais | `data` |
 | `--unload` | iškrovimo trukmė vienam užsakymui, min | `5` |
-| `--initial-route` | pradinė seka, pvz. `C,A,B` | užsakymų įvedimo tvarka |
+| `--initial-route` | pradinė seka, pvz. `C,A,B` | atsitiktinė visų užsakymų tvarka |
+| `--final-route` | rankiniu būdu suredaguotas galutinis maršrutas | algoritmo rezultatas |
+| `--generate N` | generuoti N atsitiktinių užsakymų iš bibliotekos | naudojamas `orders.csv` |
+| `--seed` | atsitiktinumo sėkla (atkartoja generavimą) | nėra – kas kartą nauja |
 | `--json` | rezultatas JSON formatu | išjungta |
 
 ---
@@ -70,14 +88,36 @@ uv run streamlit run src/kursinis/web/app.py
 
 Atidaroma `http://localhost:8501`. Sąsajoje:
 
+Eiga: **užsakymai → pradinis maršrutas → generavimas → galutinė seka**.
+
 | Elementas | Veiksmas |
 |---|---|
 | Šoninis meniu → **Klientas** | pasirenkamas `client_a` arba `client_b` |
 | **Iškrovimo trukmė** | keičiama min / užsakymas (numatyta 5) |
-| **Pradinis maršrutas** | palyginimo bazė, iš anksto užpildyta užsakymų tvarka |
-| **Optimizuoti maršrutą** | parodo tris metrikas, rezultatą ir stočių lentelę |
+| **Užsakymų skaičius generavimui** | kiek užsakymų imti iš bibliotekos (numatyta 12) |
+| **🎲 Generuoti naujus užsakymus** | kiekvienas paspaudimas duoda **naują atsitiktinę imtį** iš bibliotekos |
+| **Pavyzdiniai užsakymai (CSV)** | grąžina pradinius kliento užsakymus |
+| **Pradinis maršrutas** | atsitiktinė tvarka, redaguojama lentelėje arba `Aukštyn` / `Žemyn` / `Atstatyti` |
+| **Optimizuoti maršrutą** | generuoja maršrutą iš rodomų užsakymų ir pradinės sekos |
+| **🎲 Generuoti iš naujo** | nauja atsitiktinė bazė ir **kitas** maršrutas (ne toks pat) |
+| **Galutinis maršrutas** | redaguojamas po generavimo; rodoma `Galutinis maršrutas`, `Skirtumas nuo algoritmo` ir įspėjimas, jei seka ilgesnė už pradinę |
 
-Klaidos atvejis demonstruojamas įvedus pradiniame maršrute adresą, kurio nėra
+**Ką reiškia „Skirtumas nuo algoritmo“.** Lyginama **su algoritmo maršrutu**
+(ne su pradine seka), todėl iškart po generavimo jis visada `+0 min` – galutinė
+seka dar niekaip nepakeista. Tai ne klaida: pakeitus eilutes lentelėje ar
+paspaudus `Aukštyn` / `Žemyn` skirtumas perskaičiuojamas iš karto (pvz.
+`+17 min`), o šalia atsiranda paaiškinimas („pailgino“ / „sutrumpino“).
+Lentelės redagavimas įsimenamas `st.session_state`, todėl jo nenumes joks
+kitas perpiešimas; pradinės sekos redagavimas keičia `Pradinis maršrutas` ir
+reikalauja maršrutą generuoti iš naujo.
+
+Generavimą galima kviesti kiek nori kartų: kiekvienas „🎲 Generuoti naujus
+užsakymus“ paspaudimas pakeičia užsakymus, o ankstesnis maršrutas nebegalioja –
+sąsaja prašo generuoti jį iš naujo. Pakeitus pradinę seką ar iškrovimo trukmę
+po generavimo, rezultatas taip pat negrąžinamas tyliai: parodomas pranešimas
+„generuokite maršrutą iš naujo“.
+
+Klaidos atvejis demonstruojamas įvedus pradinėje sekoje adresą, kurio nėra
 matricoje arba užsakymuose – sąsaja parodys raudoną `Klaida: ...` pranešimą ir
 maršruto negeneruos.
 
@@ -93,7 +133,7 @@ Sąsaja turi `src/` `sys.path` atsarginį variantą, todėl veikia ir be
 uv run pytest
 ```
 
-Laukiama: `37 passed`.
+Laukiama: `114 passed`.
 
 Testai tikrina konkrečius rezultatus (tikslūs skaičiai ir sekos), o ne tik
 tai, kad klaida neiškelta:
@@ -105,7 +145,11 @@ tai, kad klaida neiškelta:
 | `tests/test_verslo_taisykles.py` | 1–3 verslo taisyklės, I etapo pavyzdys 80 → 60, pavyzdinių duomenų dydžiai |
 | `tests/test_klientu_atskyrimas.py` | klientų duomenų atskyrimas (8 testai), bendros matricos naudojimas |
 | `tests/test_performance.py` | našumo kriterijus: 500 adresų < 5 s |
+| `tests/test_atsitiktinis_generavimas.py` | generavimas iš naujo: ta pati sėkla atkartoja maršrutą, skirtingos – skirtingus, kiekvienas rezultatas laikosi taisyklių |
+| `tests/test_redagavimas.py` | maršruto redagavimas prieš ir po generavimo (`move_stop`, `manual_route`, CLI `--final-route` / `--seed`) |
+| `tests/test_uzsakymu_generavimas.py` | didelė užsakymų biblioteka, atsitiktinis generavimas kiek nori kartų, sėklos atkartojamumas, generavimas sąsajoje prieš optimizavimą |
 | `tests/test_web_sasaja.py` | Streamlit sąsajos pagalbinės funkcijos (4 testai) |
+| `tests/test_web_redagavimas.py` | Streamlit sąsaja per `AppTest`: atsitiktinis generavimas, „Generuoti iš naujo“, redagavimas prieš ir po generavimo |
 
 **Klientų izoliacijos testas** (`test_cross_client_order_is_rejected_by_service`)
 parodo, kad `client_b` užsakymo optimizuoti `client_a` kontekste neįmanoma –
@@ -134,11 +178,12 @@ galiotų ir įrašymui.
 
 ```
 data/
-├── travel_times.csv   # VIENA bendra matrica: 32 adresai, 528 poros
+├── travel_times.csv    # VIENA bendra matrica: 120 adresų, 7 260 porų
+├── orders_library.csv  # VIENA bendra užsakymų biblioteka: 541 užsakymas
 ├── client_a/
-│   └── orders.csv     # 20 Vilniaus miesto adresų
+│   └── orders.csv      # 20 pavyzdinių Vilniaus miesto adresų
 └── client_b/
-    └── orders.csv     # 12 Lietuvos miestų
+    └── orders.csv      # 12 pavyzdinių Lietuvos miestų
 ```
 
 Kelionės laikų matrica yra **viena ir bendra abiem klientams** – tai fizinė
@@ -163,6 +208,34 @@ order_id,address,client_id
 optimizavimas turi ką pagerinti. Adresų rinkiniai tarp klientų nesikerta:
 `client_a` naudoja Vilniaus gatves, `client_b` – kitus Lietuvos miestus.
 
+### `orders_library.csv`
+
+```csv
+order_id,address
+B-0001,Aguonu g. 5
+B-0002,Aguonu g. 5
+B-0003,Aguonu g. 5
+...
+B-0541,Zveryno g. 3
+```
+
+Biblioteka yra **bendras neužpildytų užsakymų sąrašas**: joje yra tik
+užsakymo numeris ir adresas, kliento stulpelio nėra. Klientas priskiriamas
+generavimo metu (`OrderGenerator`), todėl ta pati biblioteka tinka ir
+`client_a`, ir `client_b`, o atskyrimas lieka užtikrintas logika: sugeneruotas
+užsakymas gauna prašyto kliento `client_id` ir svetimame kontekste atmetamas
+(`CrossClientAccessError`).
+
+Kiekvienas generavimas ima **naują atsitiktinę imtį be pakartojimų**, todėl
+generavimą galima kviesti kiek nori kartų. Vienam adresui bibliotekoje tenka
+2–6 užsakymai – tai leidžia patikrinti ir vienodų adresų taisyklę (vienas
+aplankymas, iškrovimas už kiekvieną užsakymą). Biblioteką galima perstatyti:
+
+```bash
+uv run python tools/build_orders_library.py            # sukurti iš naujo
+uv run python tools/build_orders_library.py --check    # tik patikrinti
+```
+
 ### `travel_times.csv`
 
 ```csv
@@ -177,7 +250,8 @@ Gedimino pr. 1,Pilies g. 12,6
 
 Matrica laikoma simetriška: `A -> B` ir `B -> A` kainuoja tiek pat, todėl CSV
 pateikiama tik viena kryptis. Sandėlio raktas – `S`. Failas yra pilnas: jame
-yra visos 32 adresų poros, įskaitant poras tarp skirtingų klientų tinklų.
+yra visos 120 adresų poros (7 260), įskaitant poras tarp skirtingų klientų
+tinklų.
 
 **Kaip generuoti duomenys.** Matrica sudaryta sujungus abiejų klientų laikus
 (`tools/build_shared_matrix.py`). `client_a` laikai sugeneruoti atsitiktinai,
@@ -188,6 +262,17 @@ kliento faile (t. y. Vilniaus gatvė ↔ kitas miestas), užpildytos keliu per
 sandėlį: `t(A, B) = t(A, S) + t(S, B)` – 240 tokių porų. Tokia reikšmė
 tenkina kelio per sandėlį taisyklę, o klientų vidiniai laikai nekeisti –
 todėl rezultatai išlieka tokie patys kaip anksčiau.
+
+Matrica išplėsta iki 120 adresų (88 nauji: 60 Vilniaus gatvių ir 28 Lietuvos
+miestai), kad užsakymų biblioteka galėtų būti didelė ir įvairi. Esamų porų
+laikai nekeisti – pavyzdinių klientų rezultatai išlieka tie patys. Naujiems
+adresams laikai parenkami atsitiktinai, bet apribojami kelio per sandėlį
+taisykle, todėl matrica lieka pilna ir nuosekli:
+
+```bash
+uv run python tools/expand_matrix.py            # papildyti matricą
+uv run python tools/expand_matrix.py --check    # tik patikrinti
+```
 
 Matricos patikra (pilnumas + kelio per sandėlį taisyklė + informacinis pilnos
 trikampio nelygybės pažeidimų skaičius):
@@ -202,27 +287,33 @@ todėl įrankis ją tik suskaičiuoja ir parodo.
 
 ### Rezultatai su pavyzdiniais duomenimis
 
-| Klientas | Užsakymų | Pradinis | Optimizuotas | Sutaupyta |
-|---|---|---|---|---|
-| `client_a` | 20 | 679 min | 446 min | **233 min** |
-| `client_b` | 12 | 2172 min | 1012 min | **1160 min** |
+Rezultatai su pradine seka = užsakymų įvedimo tvarka (kad būtų palyginama su
+II etapu). Naudojamas artimiausias kaimynas su 2-opt ir atsitiktiniais
+paleidimais, todėl rezultatas priklauso nuo sėklos.
+
+| Klientas | Užsakymų | Pradinis | NN vienu paleidimu | Su 2-opt (sėklos 0–4) | Sutaupyta |
+|---|---|---|---|---|---|
+| `client_a` | 20 | 679 min | 446 min | 381–385 min | **≈ 295 min** |
+| `client_b` | 12 | 2172 min | 1012 min | 925 min | **1247 min** |
 
 ---
 
 ## Demonstravimo žingsniai
 
-**1. Įprastas scenarijus – 20 užsakymų, 679 → 446 min:**
+**1. Įprastas scenarijus – 20 užsakymų, 679 → 381 min:**
 
 ```bash
-uv run kursinis --client client_a --data data
+uv run kursinis --client client_a --data data \
+    --initial-route "Seimyniskiu g. 3,Pylimo g. 18,Zirmunu g. 70,Dominikonu g. 15,Saltoniskiu g. 25,Kalvariju g. 55,Konstitucijos pr. 5,Gedimino pr. 1,Vokieciu g. 22,Laisves pr. 60,Stikliu g. 6,Ukmerges g. 120,Antakalnio g. 45,Jogailos g. 8,Basanaviciaus g. 30,Vilniaus g. 20,Tilto g. 4,Pilies g. 12,Traku g. 9,Savanoriu pr. 80" \
+    --seed 0
 ```
 
 ```
 Klientas:        client_a
 Užsakymų:        20 (iškrovimas 5 min / užsakymas)
 Pradinis:        S -> Seimyniskiu g. 3 -> Pylimo g. 18 -> ... -> S   679 min
-Optimizuotas:    S -> Basanaviciaus g. 30 -> Vokieciu g. 22 -> ... -> S  446 min
-Sutaupyta:       233 min
+Optimizuotas:    S -> Basanaviciaus g. 30 -> Vokieciu g. 22 -> ... -> S  381 min
+Sutaupyta:       298 min
 ```
 
 Kad dokumentacija liktų įskaitoma, maršruto eilutės čia sutrumpintos `...`.
@@ -230,6 +321,15 @@ CLI realiai atspausdina visą seką vienoje eilutėje, o lietuviški simboliai
 (ą, č, ę, ė, į, š, ų, ū, ž) išvedami UTF-8 koduote.
 
 Tas pats per Streamlit: `uv run streamlit run src/kursinis/web/app.py`.
+
+**1a. Atsitiktiniai užsakymai iš bibliotekos (generavimas prieš
+optimizavimą, galima kviesti kiek nori kartų):**
+
+```bash
+uv run kursinis --client client_a --data data --generate 12 --seed 4
+```
+
+Be `--seed` kiekvienas paleidimas duoda **kitus** užsakymus ir kitą maršrutą.
 
 **2. Ribinis atvejis – pradinis maršrutas jau optimalus:**
 
@@ -269,8 +369,8 @@ Ilgi sąrašai sutrumpinami iki trijų adresų, kad pranešimas liktų įskaitom
 uv run kursinis --client client_b --data data
 ```
 
-`client_b` turi savo 12 miestų užsakymų (2172 min → 1012 min), nors kelionės
-laikų matrica yra ta pati bendra. Rezultatai nesikerta su `client_a`, o
+`client_b` turi savo 12 miestų užsakymų (2172 min → 925 min su 2-opt), nors
+kelionės laikų matrica yra ta pati bendra. Rezultatai nesikerta su `client_a`, o
 bandymas apdoroti svetimą užsakymą meta `CrossClientAccessError` (žr.
 `tests/test_klientu_atskyrimas.py`).
 
@@ -285,19 +385,23 @@ uv run pytest
 ```
 src/kursinis/
 ├── domain/            # gryna logika, jokio I/O
-│   ├── models.py      # Order, Route, DistanceMatrix
+│   ├── models.py      # Order, LibraryOrder, Route, DistanceMatrix
 │   ├── errors.py      # verslo klaidų hierarchija
-│   └── optimizer.py   # artimiausias kaimynas, laiko skaičiavimas
+│   └── optimizer.py   # NN, randomizuotas NN, 2-opt, move_stop, laiko skaičiavimas
 ├── application/
-│   └── marsruto_servisas.py    # verslo taisyklės ir validacija
+│   ├── marsruto_servisas.py     # taisyklės, generavimas, rankinis redagavimas
+│   └── uzsakymu_generatorius.py # atsitiktiniai užsakymai iš bibliotekos
 ├── infrastructure/
-│   ├── csv_duomenys.py         # CSV nuskaitymas
-│   └── kliento_duomenys.py     # kliento kontekstas (multitenancy) + bendra matrica
+│   ├── csv_duomenys.py          # CSV nuskaitymas
+│   ├── kliento_duomenys.py      # kliento kontekstas (multitenancy) + matrica
+│   └── uzsakymu_biblioteka.py   # bendra biblioteka ir atsitiktinė imtis
 ├── cli/app.py         # argparse, išvestis
 ├── web/app.py         # Streamlit sąsaja
 └── __init__.py        # main() įėjimo taškas
 tools/
-└── build_shared_matrix.py      # abiejų klientų matricų sujungimas į data/travel_times.csv
+├── build_shared_matrix.py       # matricų sujungimas į data/travel_times.csv
+├── expand_matrix.py             # matricos išplėtimas iki 120 adresų
+└── build_orders_library.py      # didelės užsakymų bibliotekos sudarymas
 ```
 
 Sąsaja (`cli/`) nežino apie algoritmą, algoritmas (`domain/`) nežino apie
@@ -308,17 +412,33 @@ failus, o duomenų sluoksnis (`infrastructure/`) neturi verslo taisyklių.
 | # | Taisyklė | Vieta |
 |---|---|---|
 | 1 | Maršrutas prasideda ir baigiasi sandėlyje `S` | `domain/optimizer.py` |
-| 2 | Rezultatas ne ilgesnis už pradinį maršrutą | `domain/optimizer.py: select_route` |
+| 2 | Rezultatas ne ilgesnis už pradinį maršrutą | `application/marsruto_servisas.py: select` |
 | 3 | Kiekvienas adresas aplankomas vieną kartą | `domain/optimizer.py: validate_initial_route` |
 | 4 | Vienodi adresai apdorojami kaip esantys greta | `application/marsruto_servisas.py` |
+| 5 | Generuojami tik bibliotekos adresai, priskirti prašytam klientui | `application/uzsakymu_generatorius.py` |
+| 6 | Rankinis redagavimas prastesnio rezultato neatmeta, bet įspėja | `application/marsruto_servisas.py: manual_route` |
 
 ---
 
 ## Pagrindimai
 
 **Kodėl artimiausias kaimynas?** I etape įvardytas kaip sprendimas, o
-4 skyriaus našumo kriterijus (500 adresų per 5 s) pasiekiamas – algoritmas
-O(n²), t. y. apie 250 000 palyginimų, kas vykdoma per dešimtis milisekundžių.
+4 skyriaus našumo kriterijus (500 adresų per 5 s) pasiekiamas net su
+papildomais atsitiktiniais paleidimais ir 2-opt: 500 adresų maršrutas
+suskaičiuojamas per ≈ 1,6 s (`tests/test_performance.py`).
+
+**Kodėl generavimas atsitiktinis?** Reikalaujama, kad maršrutas ir užsakymai
+būtų generuojami iš naujo, o ne visada tie patys. Todėl:
+
+* pradinė (palyginimo) seka imama atsitiktinai (`random_initial_route`), o ne
+  užsakymų įvedimo tvarka;
+* kandidatai – deterministinis NN ir keli randomizuoto NN + 2-opt variantai;
+* priimamas pigiausias kandidatas, bet ne ilgesnis už pradinę seką (2 taisyklė
+  lieka galioti);
+* `avoid_sequence` leidžia sąsajos mygtukui „Generuoti iš naujo“ prašyti kito
+  maršruto, o `seed` – atkartoti rezultatą demonstracijai ir testams;
+* užsakymai imami iš bendros bibliotekos atsitiktine imtimi be pakartojimų,
+  todėl generavimą galima kviesti kiek nori kartų.
 
 **Kodėl grąžinamas pradinis maršrutas, kai rezultatas ne geresnis?**
 Artimiausias kaimynas negarantuoja globalaus optimumo. Priimti prastesnį

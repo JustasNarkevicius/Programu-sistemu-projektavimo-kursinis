@@ -24,6 +24,19 @@ class Order:
 
 
 @dataclass(frozen=True)
+class LibraryOrder:
+    """Užsakymas iš bendros bibliotekos – dar nepriskirtas klientui.
+
+    Biblioteka laiko tik tai, ką turi pats užsakymas (numerį ir adresą).
+    Klientas priskiriamas generavimo metu, todėl ta pati biblioteka tinka
+    visiems klientams ir nesuteikia prieigos prie svetimų užsakymų.
+    """
+
+    order_id: str
+    address: str
+
+
+@dataclass(frozen=True)
 class Route:
     """Sugeneruotas maršrutas.
 

@@ -18,7 +18,9 @@ def test_stage_one_example_improves_80_to_60(matrix, etalono_uzsakymai):
     """I etapo pavyzdys (matrica A/B/C): 80 min -> 60 min.
 
     Tikrinama su fixture duomenimis, o ne su CSV, kad pavyzdys liktų
-    stabilus nepriklausomai nuo pavyzdinių duomenų dydžio.
+    stabilus nepriklausomai nuo pavyzdinių duomenų dydžio. Pradinė seka
+    nurodoma aiškiai, nes be jos sąsaja ima **atsitiktinę** pradinę seką
+    (žr. ``test_atsitiktinis_generavimas.py``) ir 80 min būtų nebūtina.
     """
     service = RoutingService(unload_minutes=5)
     initial_sequence = (
@@ -28,7 +30,13 @@ def test_stage_one_example_improves_80_to_60(matrix, etalono_uzsakymai):
     )
     assert service.route_minutes(etalono_uzsakymai, matrix, initial_sequence) == 80
 
-    route = service.optimize("client_a", etalono_uzsakymai, matrix)
+    route = service.optimize(
+        "client_a",
+        etalono_uzsakymai,
+        matrix,
+        initial_sequence=initial_sequence,
+        seed=1,
+    )
 
     assert route.sequence == ("S", "A", "B", "C", "S")
     assert route.total_minutes == 60

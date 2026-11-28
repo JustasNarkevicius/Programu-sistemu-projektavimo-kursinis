@@ -8,13 +8,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
 import sys
 from pathlib import Path
 
 from ..application.marsruto_servisas import RoutingService
-from ..domain.errors import RouteError
-from ..domain.models import Route
+from ..application.uzsakymu_generatorius import OrderGenerator
+from ..domain.errors import InvalidInitialRouteError, InvalidRouteError, RouteError
+from ..domain.models import WAREHOUSE_KEY
+from ..domain.optimizer import random_initial_route
 from ..infrastructure.kliento_duomenys import ClientScopedRepository
+from ..infrastructure.uzsakymu_biblioteka import OrderLibrary
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -31,8 +35,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--data",
         default="data",
         help=(
-            "Katalogas su bendra kelionės laikų matrica (travel_times.csv) ir "
-            "klientų užsakymais (numatytasis: data)."
+            "Katalogas su bendra kelionės laikų matrica (travel_times.csv), "
+            "užsakymų biblioteka (orders_library.csv) ir klientų užsakymais "
+            "(numatytasis: data)."
         ),
     )
     parser.add_argument(
@@ -44,7 +49,34 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--initial-route",
         default=None,
-        help="Pradinis maršrutas, pvz. 'C,A,B'. Nenurodžius – užsakymų įvedimo tvarka.",
+        help=(
+            "Pradinis maršrutas, pvz. 'C,A,B'. Nenurodžius – atsitiktinė "
+            "visų užsakymų tvarka."
+        ),
+    )
+    parser.add_argument(
+        "--final-route",
+        default=None,
+        help=(
+            "Rankiniu būdu suredaguotas galutinis maršrutas, pvz. 'C,A,B'. "
+            "Pakeičia algoritmo rezultatą."
+        ),
+    )
+    parser.add_argument(
+        "--generate",
+        type=int,
+        default=None,
+        metavar="N",
+        help=(
+            "Generuoti N atsitiktinių užsakymų iš bibliotekos "
+            "(orders_library.csv) vietoje kliento orders.csv."
+        ),
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="Atsitiktinumo sėkla – leidžia atkartoti generavimą.",
     )
     parser.add_argument(
         "--json",
@@ -54,34 +86,64 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _parse_initial_route(value: str | None) -> tuple[str, ...] | None:
-    if value is None:
-        return None
+def _parse_route(value: str) -> tuple[str, ...]:
     stops = [part.strip() for part in value.split(",") if part.strip()]
-    return ("S", *stops, "S")
+    return (WAREHOUSE_KEY, *stops, WAREHOUSE_KEY)
 
 
-def _format_route(route: Route) -> str:
-    return " -> ".join(route.sequence)
+def _format_route(sequence: tuple[str, ...]) -> str:
+    return " -> ".join(sequence)
+
+
+def _reason(error: InvalidInitialRouteError) -> str:
+    """Nuima „pradinis“ iš klaidos teksto – kalbama apie galutinį maršrutą."""
+    return str(error).removeprefix("Neteisingas pradinis maršrutas: ")
+
+
+def load_orders(args: argparse.Namespace) -> list:
+    """Užsakymai iš CSV arba – su ``--generate`` – iš didelės bibliotekos."""
+    data_root = Path(args.data)
+    if args.generate is not None:
+        library = OrderLibrary(data_root)
+        return OrderGenerator(library).generate(
+            args.client, args.generate, seed=args.seed
+        ).orders
+
+    return ClientScopedRepository(args.client, data_root).load_orders()
 
 
 def run(args: argparse.Namespace) -> int:
-    repository = ClientScopedRepository(args.client, Path(args.data))
-    service = RoutingService(unload_minutes=args.unload)
-
-    orders = repository.load_orders()
+    data_root = Path(args.data)
+    repository = ClientScopedRepository(args.client, data_root)
     matrix = repository.load_matrix()
-    initial_sequence = _parse_initial_route(args.initial_route)
+    orders = load_orders(args)
 
-    initial = initial_sequence or ("S", *[order.address for order in orders], "S")
+    service = RoutingService(unload_minutes=args.unload)
+    addresses = service.delivery_addresses(orders)
+
+    if args.initial_route is not None:
+        initial = _parse_route(args.initial_route)
+    else:
+        initial = random_initial_route(addresses, random.Random(args.seed))
+
     initial_minutes = service.route_minutes(orders, matrix, initial)
-
     route = service.optimize(
         client_id=args.client,
         orders=orders,
         matrix=matrix,
-        initial_sequence=initial_sequence,
+        initial_sequence=initial,
+        seed=args.seed,
     )
+
+    final_sequence = route.sequence
+    if args.final_route is not None:
+        try:
+            final_sequence = service.validate_route(orders, _parse_route(args.final_route))
+        except InvalidInitialRouteError as error:
+            raise InvalidRouteError(_reason(error)) from None
+
+    final_minutes = service.route_minutes(orders, matrix, final_sequence)
+    saved = initial_minutes - final_minutes
 
     if args.json:
         print(
@@ -89,12 +151,16 @@ def run(args: argparse.Namespace) -> int:
                 {
                     "client_id": args.client,
                     "orders": len(orders),
+                    "seed": args.seed,
                     "initial_route": list(initial),
                     "initial_minutes": initial_minutes,
-                    "optimized_route": list(route.sequence),
-                    "optimized_minutes": route.total_minutes,
-                    "improved": route.improved,
-                    "saved_minutes": initial_minutes - route.total_minutes,
+                    "algorithm_route": list(route.sequence),
+                    "algorithm_minutes": route.total_minutes,
+                    "optimized_route": list(final_sequence),
+                    "optimized_minutes": final_minutes,
+                    "improved": final_minutes < initial_minutes,
+                    "manually_edited": args.final_route is not None,
+                    "saved_minutes": saved,
                 },
                 ensure_ascii=False,
                 indent=2,
@@ -104,15 +170,34 @@ def run(args: argparse.Namespace) -> int:
 
     print(f"Klientas:        {args.client}")
     print(f"Užsakymų:        {len(orders)} (iškrovimas {args.unload} min / užsakymas)")
-    print(f"Pradinis:        {_format_route(Route(tuple(initial), initial_minutes, False)):35} {initial_minutes:>4} min")
-    print(f"Optimizuotas:    {_format_route(route):35} {route.total_minutes:>4} min")
+    print(
+        f"Pradinis:        {_format_route(initial):35} {initial_minutes:>4} min"
+    )
+    print(
+        f"Optimizuotas:    {_format_route(route.sequence):35} "
+        f"{route.total_minutes:>4} min"
+    )
 
-    if route.improved:
-        print(f"Sutaupyta:       {initial_minutes - route.total_minutes} min")
+    if args.final_route is not None:
+        print(
+            f"Galutinis:       {_format_route(final_sequence):35} "
+            f"{final_minutes:>4} min"
+        )
+        print("Galutinis maršrutas redaguotas rankiniu būdu.")
+
+    if saved > 0:
+        print(f"Sutaupyta:       {saved} min")
+    elif saved == 0:
+        if args.final_route is not None:
+            print("Sutaupyta:       0 min (rankinis maršrutas nepagerino pradinio)")
+        else:
+            print(
+                "Sutaupyta:       0 min (artimiausio kaimyno maršrutas ne geresnis "
+                "už pradinį – grąžintas pradinis)"
+            )
     else:
         print(
-            "Sutaupyta:       0 min (artimiausio kaimyno maršrutas ne geresnis "
-            "už pradinį – grąžintas pradinis)"
+            f"Sutaupyta:       {saved} min (rankinis maršrutas ilgesnis už pradinį)"
         )
 
     return 0

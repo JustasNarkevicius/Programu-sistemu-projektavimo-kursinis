@@ -56,3 +56,19 @@ class CrossClientAccessError(RouteError):
 
 class ClientDataError(RouteError):
     """Kliento duomenų failas nerastas arba neteisingos struktūros."""
+
+
+class InvalidRouteError(RouteError):
+    """Rankiniu būdu pateiktas (galutinis) maršrutas netinka užsakymams."""
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__(f"Neteisingas maršrutas: {reason}")
+
+
+class OrderGenerationError(RouteError):
+    """Nepavyksta sugeneruoti atsitiktinių užsakymų iš bibliotekos."""
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__(f"Užsakymų sugeneruoti nepavyko: {reason}")

@@ -372,3 +372,46 @@ duomenys, todėl laikyti po kopiją kiekvienam klientui nėra prasmės. Svarbu,
 kad atskyrimas ir toliau remiasi logika, o ne duomenų slėpimu: matricoje yra
 ir kito kliento adresų, bet svetimas užsakymas vis tiek atmetamas
 (`test_shared_matrix_does_not_bypass_client_scope`).
+
+---
+
+## 16. Atsitiktinis generavimas ir didelė užsakymų biblioteka (2026-11-28)
+
+**Užduotis:** užsakymai `client_a` ir `client_b` turi būti generuojami iš
+naujo kiekvieną kartą iš didelės naujos užsakymų bibliotekos, o generavimą
+turi būti galima kviesti kiek nori kartų web sąsajoje **prieš** maršruto
+optimizavimą.
+
+| Kas | Anksčiau | Dabar |
+|---|---|---|
+| Užsakymai | fiksuoti `data/<client>/orders.csv` | tie patys + `data/orders_library.csv` (541 užsakymas, 120 adresų) |
+| Generavimas | nebuvo | `OrderGenerator` (imtis be pakartojimų, klientas priskiriamas generuojant) |
+| Web | vienas mygtukas „Optimizuoti maršrutą“ | „🎲 Generuoti naujus užsakymus“ (kiek nori kartų) → pradinės sekos redagavimas → „Optimizuoti maršrutą“ / „🎲 Generuoti iš naujo“ → galutinės sekos redagavimas |
+| CLI | `--client`, `--initial-route` | + `--generate N`, `--seed`, `--final-route` |
+| Matrica | 32 adresai, 528 poros | 120 adresų, 7 260 porų (`tools/expand_matrix.py`) |
+| Maršrutas | vienas deterministinis NN | NN + keli randomizuoti paleidimai + 2-opt, bazė atsitiktinė |
+| Testai | 37 | 114 |
+
+**Sprendimai:**
+
+* Biblioteka klientų nepažįsta (tik `order_id,address`) – klientas
+  priskiriamas generuojant, todėl ta pati biblioteka tinka abiem klientams,
+  o atskyrimą ir toliau užtikrina `client_id` patikra paslaugoje.
+* Imtis imama **be pakartojimų** ir kiekvieną kartą nauja, todėl generavimas
+  gali būti kviečiamas kiek nori kartų; `seed` leidžia jį atkartoti.
+* Maršrute kiekvienas adresas aplankomas vieną kartą, todėl pradinė seka
+  sudaroma iš **unikalių** adresų, o iškrovimas skaičiuojamas už kiekvieną
+  tame adrese esantį užsakymą (4 taisyklė lieka galioti).
+* 2 taisyklė (rezultatas ne ilgesnis už pradinį) nepakeista: jei geriausias
+  atsitiktinis kandidatas ne geresnis, grąžinama pradinė seka.
+* `avoid_sequence` reikalingas tik sąsajos mygtukui „Generuoti iš naujo“ –
+  jis prašo kito maršruto nei paskutinis.
+* Matrica išplėsta, bet esamų porų laikai nekeisti, todėl ankstesni
+  pavyzdiniai rezultatai išlieka palyginami (679 min → 381 min su 2-opt).
+* Sąsajos ląstelių redagavimas įsimenamas `st.session_state`, o ne tik
+  `st.data_editor` viduje; „Skirtumas nuo algoritmo“ lyginamas su algoritmu,
+  todėl iš karto po generavimo jis pagrįstai rodo `+0 min` – tai paaiškinama
+  tekstu, o ne paliekama kaip „neveikianti“ metrika.
+* `test_verslo_taisykles.py::test_stage_one_example_improves_80_to_60` dabar
+  pradinę seką nurodo aiškiai: be jos bazė atsitiktinė (žr.
+  `test_atsitiktinis_generavimas.py`), todėl 80 min nebūtų garantuota.
