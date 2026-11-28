@@ -62,13 +62,38 @@ Sutaupyta:       20 min
 
 ---
 
+## Grafinė sąsaja (Streamlit)
+
+```bash
+uv run streamlit run src/kursinis/web/app.py
+```
+
+Atidaroma `http://localhost:8501`. Sąsajoje:
+
+| Elementas | Veiksmas |
+|---|---|
+| Šoninis meniu → **Klientas** | pasirenkamas `client_a` arba `client_b` |
+| **Iškrovimo trukmė** | keičiama min / užsakymas (numatyta 5) |
+| **Pradinis maršrutas** | palyginimo bazė, iš anksto užpildyta užsakymų tvarka |
+| **Optimizuoti maršrutą** | parodo tris metrikas, rezultatą ir stočių lentelę |
+
+Klaidos atvejis demonstruojamas įvedus pradiniame maršrute adresą, kurio nėra
+matricoje arba užsakymuose – sąsaja parodys raudoną `Klaida: ...` pranešimą ir
+maršruto negeneruos.
+
+Sąsaja turi `src/` `sys.path` atsarginį variantą, todėl veikia ir be
+`uv sync` įdiegto paketo. Verslo logikos joje nėra – ji kviečia
+`RoutingService` ir `ClientScopedRepository`, kaip ir CLI.
+
+---
+
 ## Testai
 
 ```bash
 uv run pytest
 ```
 
-Laukiama: `30 passed`.
+Laukiama: `34 passed`.
 
 Testai tikrina konkrečius rezultatus (tikslūs skaičiai ir sekos), o ne tik
 tai, kad klaida neiškelta:
@@ -80,6 +105,7 @@ tai, kad klaida neiškelta:
 | `tests/test_marsruto_servisas.py` | 1–3 verslo taisyklės, pavyzdiniai duomenys 80 → 60 |
 | `tests/test_klientu_atskyrimas.py` | klientų duomenų atskyrimas (6 testai) |
 | `tests/test_performance.py` | našumo kriterijus: 500 adresų < 5 s |
+| `tests/test_web_sasaja.py` | Streamlit sąsajos pagalbinės funkcijos (4 testai) |
 
 **Klientų izoliacijos testas** (`test_cross_client_order_is_rejected_by_service`)
 parodo, kad `client_b` užsakymo optimizuoti `client_a` kontekste neįmanoma –
@@ -212,6 +238,7 @@ src/kursinis/
 │   ├── csv_duomenys.py         # CSV nuskaitymas
 │   └── kliento_duomenys.py     # kliento kontekstas (multitenancy)
 ├── cli/app.py         # argparse, išvestis
+├── web/app.py         # Streamlit sąsaja
 └── __init__.py        # main() įėjimo taškas
 ```
 

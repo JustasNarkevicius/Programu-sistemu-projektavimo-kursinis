@@ -7,7 +7,9 @@ authors = [
     { name = "Justas Narkevičius", email = "justas.narkevicius@stud.vilniustech.lt" }
 ]
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "streamlit>=1.67.0",
+]
 
 [project.scripts]
 kursinis = "kursinis:main"
