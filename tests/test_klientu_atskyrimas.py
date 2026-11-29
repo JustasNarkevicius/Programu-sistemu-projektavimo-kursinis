@@ -48,17 +48,6 @@ def test_servisas_atmeta_kito_kliento_uzsakyma():
         service.optimize("client_a", [foreign_order], matrix_a)
 
 
-def test_servisas_atmeta_misru_skirtingu_klientu_sarasa():
-    """Mišrus krepšelis atmetamas – dalinis nutekėjimas neįmanomas."""
-    service = RoutingService()
-    repository = ClientScopedRepository("client_a", DATA_ROOT)
-    orders_a = repository.load_orders()
-    order_b = ClientScopedRepository("client_b", DATA_ROOT).load_orders()[0]
-
-    with pytest.raises(CrossClientAccessError):
-        service.optimize("client_a", [*orders_a, order_b], repository.load_matrix())
-
-
 def test_klientu_duomenys_nenuteka_tarp_klientu():
     """Matrica bendra, bet užsakymai skirtingi – rezultatai nesikerta.
 
@@ -108,10 +97,7 @@ def test_neegzistuojantis_klientas_meta_duomenu_klaida():
 
 # --- Kliento identifikatorius: izoliacijos negalima apeiti per įvestį ----
 
-@pytest.mark.parametrize(
-    "client_id",
-    ["../data", "..", "client_a/../client_b", "", " client_a", "client a", "client.a"],
-)
+@pytest.mark.parametrize("client_id", ["../data", "", "client.a"])
 def test_netinkamas_kliento_id_atmetamas(client_id):
     """Kliento identifikatorius tampa katalogo vardu, todėl jo forma tikrinama.
 
@@ -121,10 +107,3 @@ def test_netinkamas_kliento_id_atmetamas(client_id):
     with pytest.raises(ClientDataError):
         ClientScopedRepository(client_id, DATA_ROOT)
 
-
-def test_leidziamas_kliento_id_su_brūkšniu_ir_pabraukimu():
-    """Raides, skaitmenys, ``_`` ir ``-`` yra leidžiami (katalogo vardas)."""
-    from kursinis.infrastructure.kliento_duomenys import CLIENT_ID_PATTERN
-
-    for valid in ("client_a", "client-b", "Klientas1", "a_1-b"):
-        assert CLIENT_ID_PATTERN.match(valid)

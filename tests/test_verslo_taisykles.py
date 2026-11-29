@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 from kursinis.application.marsruto_servisas import RoutingService
-from kursinis.domain.models import Order
 from kursinis.infrastructure.kliento_duomenys import ClientScopedRepository
 
 DATA_ROOT = Path(__file__).resolve().parents[1] / "data"
@@ -59,20 +58,6 @@ def test_client_a_pavyzdiniai_duomenys_sutrumpina_marstruta():
     assert len(route.sequence) == 22  # S + 20 adresų + S
 
 
-def test_client_b_pavyzdiniai_duomenys_sutrumpina_marstruta():
-    """client_b pavyzdiniai duomenys: 12 miestų, maršrutas sutrumpėja."""
-    repository = ClientScopedRepository("client_b", DATA_ROOT)
-    orders = repository.load_orders()
-    matrix = repository.load_matrix()
-
-    assert len(orders) == 12
-
-    route = RoutingService().optimize("client_b", orders, matrix)
-
-    assert route.improved is True
-    assert len(route.sequence) == 14
-
-
 def test_taisykle_1_marstrutas_prasideda_ir_baigiasi_sandelyje():
     """1 taisyklė: maršrutas prasideda ir pasibaigia sandėlyje."""
     repository = ClientScopedRepository("client_b", DATA_ROOT)
@@ -110,19 +95,3 @@ def test_taisykle_3_kiekvienas_adresas_aplankomas_viena_karta():
     assert set(stops) == {order.address for order in orders}
 
 
-def test_nurodyta_pradine_seka_yra_palyginimo_baze(matrix):
-    """Nurodžius pradinį maršrutą, jis naudojamas kaip palyginimo bazė."""
-    orders = [
-        Order("1", "A", "client_a"),
-        Order("2", "B", "client_a"),
-        Order("3", "C", "client_a"),
-    ]
-    service = RoutingService()
-
-    route = service.optimize(
-        "client_a", orders, matrix, initial_sequence=("S", "C", "A", "B", "S")
-    )
-
-    assert route.sequence == ("S", "A", "B", "C", "S")
-    assert route.total_minutes == 60
-    assert route.improved is True

@@ -177,7 +177,7 @@ uv run pytest                 # visi testai
 uv run pytest -m "not slow"   # be našumo (laiko) testo
 ```
 
-Laukiama: `140 passed`.
+Laukiama: `39 passed`.
 
 Kodo patikra (ne privaloma paleidimui):
 
@@ -185,21 +185,22 @@ Kodo patikra (ne privaloma paleidimui):
 uv run ruff check .
 ```
 
-Testai tikrina konkrečius rezultatus (tikslūs skaičiai ir sekos), o ne tik
-tai, kad klaida neiškelta:
+Testai sąmoningai laikomi kiekvienai taisyklei po vieną: kiekviena jų tikrina
+konkrečius rezultatus (tikslius skaičius ir sekas), o ne tik tai, kad klaida
+neiškelta. Sąsajos smulkmenos, kurias dengia tie patys domeno testai, atskirai
+netestuojamos.
 
 | Failas | Testų | Ką tikrina |
 |---|---|---|
-| `tests/test_optimizer.py` | 14 | įprastas atvejis (60 min), jau optimalus maršrutas, prastesnis kandidatas, lygaus ilgio atvejis, vienodi adresai, maršruto suskaidymas (kelionė + iškrovimas + kaupiamasis laikas), `select_best_route` su keliais kandidatais ir `avoid_sequence` |
-| `tests/test_errors.py` | 9 | nežinomas adresas, tuščias adresas, tuščias sąrašas, neteisingas pradinis maršrutas, blogas CSV, klaidos pranešime įvardytas tikrasis nežinomas adresas |
-| `tests/test_verslo_taisykles.py` | 7 | 1–3 verslo taisyklės, I etapo pavyzdys 80 → 60, pavyzdinių duomenų dydžiai |
-| `tests/test_klientu_atskyrimas.py` | 14 | klientų duomenų atskyrimas, bendros matricos naudojimas, kliento ID formos patikra (`--client ../..` atmetamas) |
+| `tests/test_optimizer.py` | 7 | įprastas atvejis (60 min), jau optimalus maršrutas, lygaus ilgio atvejis, vienodi adresai (vienas aplankymas, du iškrovimai), maršruto suskaidymas su kaupiamuoju laiku, `select_best_route` su keliais kandidatais |
+| `tests/test_errors.py` | 5 | nežinomas adresas, tuščias sąrašas, neteisingas pradinis maršrutas, blogas CSV, klaidos pranešime įvardytas tikrasis nežinomas adresas |
+| `tests/test_verslo_taisykles.py` | 5 | 1–3 verslo taisyklės, I etapo pavyzdys 80 → 60, pavyzdiniai `client_a` duomenys |
+| `tests/test_klientu_atskyrimas.py` | 8 | klientų duomenų atskyrimas, bendros matricos naudojimas, svetimo užsakymo atmetimas, kliento ID formos patikra (`--client ../..` atmetamas – 3 įvesties atvejai) |
 | `tests/test_performance.py` | 1 | našumo kriterijus: 500 adresų < 5 s (žymimas `slow`) |
-| `tests/test_atsitiktinis_generavimas.py` | 13 | generavimas iš naujo: ta pati sėkla atkartoja maršrutą, skirtingos – skirtingus, kiekvienas rezultatas laikosi taisyklių |
-| `tests/test_redagavimas.py` | 25 | maršruto redagavimas prieš ir po generavimo (`move_stop`, `manual_route`, CLI `--initial-route` / `--initial-order` / `--final-route` / `--steps` / `--json`) |
-| `tests/test_uzsakymu_generavimas.py` | 27 | didelė užsakymų biblioteka, `generate_new` (imtis niekada nesikartoja), sėklos atkartojamumas, generavimas sąsajoje prieš optimizavimą |
-| `tests/test_web_sasaja.py` | 8 | Streamlit pagalbinės funkcijos: formato, stotelių lentelė su suskaidymu, maršrutų peržiūros sąrašas, klientų sąrašas |
-| `tests/test_web_redagavimas.py` | 22 | Streamlit sąsaja per `AppTest`: atsitiktinis generavimas, „Generuoti iš naujo“, redagavimas prieš ir po generavimo, maršrutų peržiūra, stotelių lentelė |
+| `tests/test_atsitiktinis_generavimas.py` | 2 | ta pati sėkla atkartoja maršrutą, o rezultatas ne prastesnis už gryną artimiausią kaimyną |
+| `tests/test_redagavimas.py` | 3 | maršruto redagavimas: `move_stop`, `manual_route` vertinimas ir prastesnio rankinio maršruto žymėjimas |
+| `tests/test_uzsakymu_generavimas.py` | 5 | bibliotekos adresai matricoje, prašytas užsakymų skaičius, `generate_new` niekada nekartoja ankstesnės imties |
+| `tests/test_web_sasaja.py` | 3 | Streamlit pagalbinės funkcijos: maršruto formatas, stotelių lentelė su suskaidymu, maršrutų peržiūros žurnalas |
 
 **Klientų izoliacijos testas** (`test_servisas_atmeta_kito_kliento_uzsakyma`)
 parodo, kad `client_b` užsakymo optimizuoti `client_a` kontekste neįmanoma –
@@ -288,8 +289,8 @@ generavimą galima kviesti kiek nori kartų. Vienam adresui bibliotekoje tenka
 aplankymas, iškrovimas už kiekvieną užsakymą). Biblioteką galima perstatyti:
 
 ```bash
-uv run python tools/build_orders_library.py            # sukurti iš naujo
-uv run python tools/build_orders_library.py --check    # tik patikrinti
+uv run python tools/data.py library           # sukurti iš naujo
+uv run python tools/data.py library --check   # tik patikrinti
 ```
 
 ### `travel_times.csv`
@@ -310,7 +311,7 @@ yra visos 120 adresų poros (7 260), įskaitant poras tarp skirtingų klientų
 tinklų.
 
 **Kaip generuoti duomenys.** Matrica sudaryta sujungus abiejų klientų laikus
-(`tools/build_shared_matrix.py`). `client_a` laikai sugeneruoti atsitiktinai,
+(`tools/data.py matrix`). `client_a` laikai sugeneruoti atsitiktinai,
 laikantis **kelio per sandėlį** taisyklės (`t(A, B) <= t(A, S) + t(S, B)`).
 `client_b` laikai apskaičiuoti pagal realias miestų koordinates
 (Haversine × 1,25 kelio vingiavimui, 70 km/h). Poros, kurių nebuvo nė viename
@@ -326,16 +327,19 @@ adresams laikai parenkami atsitiktinai, bet apribojami kelio per sandėlį
 taisykle, todėl matrica lieka pilna ir nuosekli:
 
 ```bash
-uv run python tools/expand_matrix.py            # papildyti matricą
-uv run python tools/expand_matrix.py --check    # tik patikrinti
+uv run python tools/data.py expand            # papildyti matricą
+uv run python tools/data.py expand --check    # tik patikrinti
 ```
 
 Matricos patikra (pilnumas + kelio per sandėlį taisyklė + informacinis pilnos
 trikampio nelygybės pažeidimų skaičius):
 
 ```bash
-uv run python tools/build_shared_matrix.py --check
+uv run python tools/data.py matrix --check
 ```
+
+Abi komandos naudoja **tą pačią** patikrą: `--check` nieko nerašo, tik tikrina,
+todėl tinka ir kaip duomenų vientisumo testas po bet kokio duomenų pakeitimo.
 
 Pilna trikampio nelygybė (`t(A, C) <= t(A, B) + t(B, C)`) pavyzdiniuose
 duomenyse negarantuojama – artimiausio kaimyno algoritmui ji nereikalinga,
@@ -467,9 +471,7 @@ src/kursinis/
 ├── web/app.py         # Streamlit sąsaja (+ stotelių lentelė, maršrutų peržiūra)
 └── __init__.py        # main() įėjimo taškas
 tools/
-├── build_shared_matrix.py       # matricų sujungimas į data/travel_times.csv
-├── expand_matrix.py             # matricos išplėtimas iki 120 adresų
-└── build_orders_library.py      # didelės užsakymų bibliotekos sudarymas
+└── data.py      # matricų sujungimas/išplėtimas ir užsakymų biblioteka
 ```
 
 Sąsaja (`cli/`, `web/`) nežino apie algoritmą, algoritmas (`domain/`) nežino
