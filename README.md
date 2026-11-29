@@ -13,7 +13,7 @@ kokybės ribose, todėl pasikartoję paleidimai duoda skirtingus sprendinius.
 Užsakymai taip pat gali būti generuojami atsitiktinai iš **didelės
 bibliotekos** (`data/orders_library.csv`, 541 užsakymas 120 adresų).
 Generavimą galima kviesti kiek nori kartų – tiek CLI (`--generate N`), tiek
-Streamlit sąsajoje (mygtukas „🎲 Generuoti naujus užsakymus“) – ir **prieš**
+Streamlit sąsajoje (mygtukas „Generuoti naujus užsakymus“) – ir **prieš**
 maršruto optimizavimą. Taisyklę „kiekvienas generavimas duoda naują imtį“
 užtikrina aplikacijos sluoksnis (`OrderGenerator.generate_new`), o ne sąsaja.
 
@@ -131,11 +131,11 @@ Eiga: **užsakymai → pradinis maršrutas → generavimas → galutinė seka**.
 | Šoninis meniu → **Klientas** | pasirenkamas `client_a` arba `client_b` |
 | **Iškrovimo trukmė** | keičiama min / užsakymas (numatyta 5) |
 | **Užsakymų skaičius generavimui** | kiek užsakymų imti iš bibliotekos (numatyta 12) |
-| **🎲 Generuoti naujus užsakymus** | kiekvienas paspaudimas duoda **naują atsitiktinę imtį** iš bibliotekos |
+| **Generuoti naujus užsakymus** | kiekvienas paspaudimas duoda **naują atsitiktinę imtį** iš bibliotekos |
 | **Pavyzdiniai užsakymai (CSV)** | grąžina pradinius kliento užsakymus |
 | **Pradinis maršrutas** | atsitiktinė tvarka, redaguojama lentelėje arba `Aukštyn` / `Žemyn` / `Atstatyti` |
 | **Optimizuoti maršrutą** | generuoja maršrutą iš rodomų užsakymų ir pradinės sekos |
-| **🎲 Generuoti iš naujo** | nauja atsitiktinė bazė ir **kitas** maršrutas (ne toks pat) |
+| **Generuoti iš naujo** | nauja atsitiktinė bazė ir **kitas** maršrutas (ne toks pat) |
 | **Galutinis maršrutas** | redaguojamas po generavimo; rodoma `Galutinis maršrutas`, `Skirtumas nuo algoritmo` ir įspėjimas, jei seka ilgesnė už pradinę |
 | **Stotelės** | lentelė su kelione iki stotelės, iškrovimu (už kiekvieną to adreso užsakymą) ir kaupiamuoju laiku |
 | **Maršrutų peržiūra** | paskutiniai 20 generavimų: sėkla, pradinis ir optimizuotas laikas, sutaupyta – naujausias viršuje |
@@ -150,11 +150,11 @@ kitas perpiešimas; pradinės sekos redagavimas keičia `Pradinis maršrutas` ir
 reikalauja maršrutą generuoti iš naujo.
 
 **Maršrutų peržiūra** rodo paskutinius generavimus (`st.session_state`, 20
-įrašų): kiekvienas „Optimizuoti maršrutą“ ir „🎲 Generuoti iš naujo“
+įrašų): kiekvienas „Optimizuoti maršrutą“ ir „Generuoti iš naujo“
 paspaudimas prideda po eilutę su sėkla, todėl ankstesnį sprendinį galima
 atkartoti. Pakeitus klientą sąrašas išvalomas – jis niekada nemaišo klientų.
 
-Generavimą galima kviesti kiek nori kartų: kiekvienas „🎲 Generuoti naujus
+Generavimą galima kviesti kiek nori kartų: kiekvienas „Generuoti naujus
 užsakymus“ paspaudimas pakeičia užsakymus, o ankstesnis maršrutas nebegalioja –
 sąsaja prašo generuoti jį iš naujo. Pakeitus pradinę seką ar iškrovimo trukmę
 po generavimo, rezultatas taip pat negrąžinamas tyliai: parodomas pranešimas

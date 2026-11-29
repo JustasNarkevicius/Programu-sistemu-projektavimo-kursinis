@@ -10,12 +10,12 @@ Paleidimas::
 Sąsajos eiga:
 
 1. Užsakymai – pavyzdiniai kliento (``orders.csv``) arba **sugeneruoti iš
-   didelės bibliotekos** mygtuku „🎲 Generuoti naujus užsakymus“. Generuoti
+   didelės bibliotekos** mygtuku „Generuoti naujus užsakymus“. Generuoti
    galima kiek nori kartų; kiekvienas paspaudimas duoda naują atsitiktinę
    imtį.
 2. Pradinis maršrutas – atsitiktinė visų užsakymų tvarka, kurią galima
    redaguoti (lentelė + „Aukštyn“ / „Žemyn“ / „Atstatyti“).
-3. Maršrutas generuojamas mygtuku „Optimizuoti maršrutą“, o „🎲 Generuoti iš
+3. Maršrutas generuojamas mygtuku „Optimizuoti maršrutą“, o „Generuoti iš
    naujo“ duoda kitą atsitiktinį sprendinį.
 4. Galutinę seką taip pat galima redaguoti rankiniu būdu.
 """
@@ -345,7 +345,7 @@ def main() -> None:
             help="Kiek atsitiktinių užsakymų imti iš bibliotekos.",
         )
         generate_orders = st.button(
-            "🎲 Generuoti naujus užsakymus",
+            "Generuoti naujus užsakymus",
             help="Kiekvienas paspaudimas duoda naują atsitiktinę užsakymų imtį.",
         )
         sample_orders = st.button("Pavyzdiniai užsakymai (CSV)")
@@ -418,7 +418,7 @@ def main() -> None:
     else:
         st.caption(
             "Naudojami pavyzdiniai kliento užsakymai iš `orders.csv`. "
-            "Mygtukas „🎲 Generuoti naujus užsakymus“ ima naują atsitiktinę "
+            "Mygtukas „Generuoti naujus užsakymus“ ima naują atsitiktinę "
             "imtį iš bibliotekos."
         )
     st.dataframe(order_rows(orders), width="stretch", hide_index=True)
@@ -483,7 +483,7 @@ def main() -> None:
         state["galutinis_versija"] = int(state.get("galutinis_versija", 0)) + 1
         st.rerun()
 
-    if result and regenerate_column.button("🎲 Generuoti iš naujo", key="generuoti_is_naujo"):
+    if result and regenerate_column.button("Generuoti iš naujo", key="generuoti_is_naujo"):
         state[INITIAL_BASE] = random_initial_route(addresses, random.Random())
         state["pradinis_redaguotas"] = None
         state["pradinis_versija"] = initial_version + 1

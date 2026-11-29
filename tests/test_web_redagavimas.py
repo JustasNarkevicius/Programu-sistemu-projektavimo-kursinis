@@ -3,7 +3,7 @@
 Tikrinamas pats sąsajos veikimas, o ne tik pagalbinės funkcijos:
 
 * maršrutas generuojamas atsitiktinai ir jį galima generuoti iš naujo
-  (mygtukas „🎲 Generuoti iš naujo“),
+  (mygtukas „Generuoti iš naujo“),
 * generavimas nekartojamas be reikalo – redaguojant galutinę seką
   maršrutas nesugeneruojamas iš naujo,
 * maršrutą galima redaguoti prieš generavimą ir po jo: tiek mygtukais
@@ -126,7 +126,7 @@ def generate(app):
 
 
 def regenerate(app):
-    find(app.button, "🎲 Generuoti iš naujo").click().run()
+    find(app.button, "Generuoti iš naujo").click().run()
     assert not list(app.exception)
     return app
 
@@ -279,7 +279,7 @@ def test_mygtukas_generuoti_is_naujo_duoda_nauja_marstruta():
 
 
 def test_generavimas_is_naujo_atnaujina_ir_pradine_seka(sample):
-    """„🎲 Generuoti iš naujo“ keičia ir pradinę (bazinę) seką."""
+    """„Generuoti iš naujo“ keičia ir pradinę (bazinę) seką."""
     app = generate(run_app())
     first_base = tuple(result_of(app)["initial_sequence"])
 

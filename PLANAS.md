@@ -393,7 +393,7 @@ optimizavimą.
 |---|---|---|
 | Užsakymai | fiksuoti `data/<client>/orders.csv` | tie patys + `data/orders_library.csv` (541 užsakymas, 120 adresų) |
 | Generavimas | nebuvo | `OrderGenerator` (imtis be pakartojimų, klientas priskiriamas generuojant) |
-| Web | vienas mygtukas „Optimizuoti maršrutą“ | „🎲 Generuoti naujus užsakymus“ (kiek nori kartų) → pradinės sekos redagavimas → „Optimizuoti maršrutą“ / „🎲 Generuoti iš naujo“ → galutinės sekos redagavimas |
+| Web | vienas mygtukas „Optimizuoti maršrutą“ | „Generuoti naujus užsakymus“ (kiek nori kartų) → pradinės sekos redagavimas → „Optimizuoti maršrutą“ / „Generuoti iš naujo“ → galutinės sekos redagavimas |
 | CLI | `--client`, `--initial-route` | + `--generate N`, `--seed`, `--final-route` |
 | Matrica | 32 adresai, 528 poros | 120 adresų, 7 260 porų (`tools/expand_matrix.py`) |
 | Maršrutas | vienas deterministinis NN | NN + keli randomizuoti paleidimai + 2-opt, bazė atsitiktinė |

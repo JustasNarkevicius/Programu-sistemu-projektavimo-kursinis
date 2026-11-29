@@ -262,7 +262,7 @@ def test_mygtukas_generuoti_pakeicia_uzsakymus_atsitiktine_imtimi():
     app = run_app()
     sample = ids(current_orders(app))
 
-    find(app.button, "🎲 Generuoti naujus užsakymus").click().run()
+    find(app.button, "Generuoti naujus užsakymus").click().run()
 
     assert not list(app.exception)
     generated = current_orders(app)
@@ -278,7 +278,7 @@ def test_uzsakymus_galima_generuoti_daug_kartu_is_eiles():
     selections = []
 
     for _ in range(4):
-        find(app.button, "🎲 Generuoti naujus užsakymus").click().run()
+        find(app.button, "Generuoti naujus užsakymus").click().run()
         assert not list(app.exception)
         selections.append(frozenset(ids(current_orders(app))))
 
@@ -294,7 +294,7 @@ def test_marstrutas_skaiciuojamas_is_sugeneruotu_uzsakymu():
         if element.label == "Užsakymų skaičius generavimui"
     )
     count_input.set_value(8).run()
-    find(app.button, "🎲 Generuoti naujus užsakymus").click().run()
+    find(app.button, "Generuoti naujus užsakymus").click().run()
     generated = current_orders(app)
     assert len(generated) == 8
 
@@ -313,7 +313,7 @@ def test_nauji_uzsakymai_panaikina_ankstesni_marstruta():
     find(app.button, "Optimizuoti maršrutą").click().run()
     assert app.session_state[RESULTS] is not None
 
-    find(app.button, "🎲 Generuoti naujus užsakymus").click().run()
+    find(app.button, "Generuoti naujus užsakymus").click().run()
 
     assert not list(app.exception)
     assert app.session_state.get(RESULTS) is None
@@ -322,7 +322,7 @@ def test_nauji_uzsakymai_panaikina_ankstesni_marstruta():
 def test_pavyzdinius_uzsakymus_galima_grazinti():
     """Sugeneravus atsitiktinius, pavyzdinius užsakymus galima susigrąžinti."""
     app = run_app()
-    find(app.button, "🎲 Generuoti naujus užsakymus").click().run()
+    find(app.button, "Generuoti naujus užsakymus").click().run()
 
     find(app.button, "Pavyzdiniai užsakymai (CSV)").click().run()
 
