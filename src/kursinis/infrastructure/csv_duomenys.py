@@ -1,13 +1,3 @@
-"""CSV duomenų nuskaitymas.
-
-Formatai:
-* ``data/travel_times.csv``       – ``from,to,minutes`` (bendra, simetriška
-  matrica visiems klientams)
-* ``data/<client>/orders.csv``    – ``order_id,address,client_id``
-* ``data/orders_library.csv``     – ``order_id,address`` (bendra neužpildytų
-  užsakymų biblioteka, klientas priskiriamas generavimo metu)
-"""
-
 from __future__ import annotations
 
 import csv
@@ -22,7 +12,6 @@ TRAVEL_TIMES_FILE = "travel_times.csv"
 
 
 def read_orders(path: Path) -> list[Order]:
-    """Nuskaito užsakymų failą įvedimo tvarka."""
     if not path.is_file():
         raise ClientDataError(f"Užsakymų failas nerastas: {path}")
 
@@ -47,7 +36,6 @@ def read_orders(path: Path) -> list[Order]:
 
 
 def read_orders_library(path: Path) -> list[LibraryOrder]:
-    """Nuskaito bendrą užsakymų biblioteką (be kliento priskyrimo)."""
     if not path.is_file():
         raise ClientDataError(f"Užsakymų bibliotekos failas nerastas: {path}")
 
@@ -71,7 +59,6 @@ def read_orders_library(path: Path) -> list[LibraryOrder]:
 
 
 def read_distance_matrix(path: Path) -> DistanceMatrix:
-    """Nuskaito kelionės laikų matricą ir užpildo abi kryptis."""
     if not path.is_file():
         raise ClientDataError(f"Kelionės laikų failas nerastas: {path}")
 

@@ -1,8 +1,3 @@
-"""Klientų (tenant) duomenų izoliacijos testai.
-
-Tikrinama, kad atskyrimą užtikrintų sistemos logika, o ne sąsaja.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -17,7 +12,6 @@ DATA_ROOT = Path(__file__).resolve().parents[1] / "data"
 
 
 def test_repozitorija_grazina_tik_savo_kliento_uzsakymus():
-    """client_a kontekste kraunami tik client_a užsakymai."""
     orders_a = ClientScopedRepository("client_a", DATA_ROOT).load_orders()
     orders_b = ClientScopedRepository("client_b", DATA_ROOT).load_orders()
 
@@ -30,31 +24,18 @@ def test_repozitorija_grazina_tik_savo_kliento_uzsakymus():
 
 
 def test_servisas_atmeta_kito_kliento_uzsakyma():
-    """client_b užsakymas client_a kontekste -> prieiga uždrausta.
-
-    Atskyrimas nepriklauso nuo to, ar adresas yra bendroje matricoje:
-    svetimas užsakymas atmetamas ir tada, kai matrica jį pažįsta.
-    """
     service = RoutingService()
     repository_a = ClientScopedRepository("client_a", DATA_ROOT)
     matrix_a = repository_a.load_matrix()
 
     foreign_order = ClientScopedRepository("client_b", DATA_ROOT).load_orders()[0]
 
-    # Adresas matricoje yra (matrica bendra)...
     assert matrix_a.has(foreign_order.address)
-    # ...bet užsakymas client_a kontekste neapdorojamas.
     with pytest.raises(CrossClientAccessError, match="client_b"):
         service.optimize("client_a", [foreign_order], matrix_a)
 
 
 def test_klientu_duomenys_nenuteka_tarp_klientu():
-    """Matrica bendra, bet užsakymai skirtingi – rezultatai nesikerta.
-
-    Nuo tada, kai kelionės laikų matrica yra viena visiems klientams,
-    atskyrimo įrodymas remiasi ne matrica, o užsakymų priklausomybe
-    klientui: kiekvienas klientas maršrutą stato tik iš savo adresų.
-    """
     service = RoutingService()
 
     results = {}
@@ -69,7 +50,6 @@ def test_klientu_duomenys_nenuteka_tarp_klientu():
 
 
 def test_keliones_laiku_matrica_yra_bendra_abiem_klientams():
-    """Viena bendra matrica aptarnauja abu klientus."""
     repository_a = ClientScopedRepository("client_a", DATA_ROOT)
     repository_b = ClientScopedRepository("client_b", DATA_ROOT)
 
@@ -80,30 +60,19 @@ def test_keliones_laiku_matrica_yra_bendra_abiem_klientams():
     matrix_b = repository_b.load_matrix()
     assert matrix_a.known_addresses() == matrix_b.known_addresses()
 
-    # Bendra matrica apima abiejų klientų tinklus...
     assert {"Klaipeda", "Pilies g. 12"} <= matrix_a.known_addresses()
     assert matrix_a.minutes("Klaipeda", "Pilies g. 12") > 0
 
-    # ...o užsakymai lieka atskiruose kliento kataloguose.
     assert repository_a.orders_path != repository_b.orders_path
     assert repository_a.orders_path.parent.name == "client_a"
 
 
 def test_neegzistuojantis_klientas_meta_duomenu_klaida():
-    """Neegzistuojantis klientas nepraeina tyliai."""
     with pytest.raises(ClientDataError, match="nerastas"):
         ClientScopedRepository("client_c", DATA_ROOT)
 
 
-# --- Kliento identifikatorius: izoliacijos negalima apeiti per įvestį ----
-
 @pytest.mark.parametrize("client_id", ["../data", "", "client.a"])
 def test_netinkamas_kliento_id_atmetamas(client_id):
-    """Kliento identifikatorius tampa katalogo vardu, todėl jo forma tikrinama.
-
-    Be šios patikros ``--client ../..`` išeitų iš duomenų katalogo, t. y.
-    izoliaciją būtų galima apeiti per įvestį, o ne per logikos spragą.
-    """
     with pytest.raises(ClientDataError):
         ClientScopedRepository(client_id, DATA_ROOT)
-

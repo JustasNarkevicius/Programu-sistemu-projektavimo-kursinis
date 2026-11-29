@@ -1,16 +1,3 @@
-"""Atsitiktinio maršruto generavimo testai.
-
-Maršrutas generuojamas **iš naujo kiekvieną kartą**: randomizuotas
-artimiausias kaimynas su keliais paleidimais, 2-opt pagerinimu ir
-atsitiktiniu kandidato parinkimu kokybės ribose. Testai tikrina, kad
-
-* ta pati sėkla atkartoja tą patį maršrutą (reikia demonstravimui),
-* sugeneruotas maršrutas niekada ne prastesnis už gryną artimiausią kaimyną.
-
-Verslo taisyklės tikrinamos ``test_verslo_taisykles.py``, o generavimo
-atsitiktinumas – ``test_uzsakymu_generavimas.py``.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -53,7 +40,6 @@ def generate(data: dict, seed: int | None = None):
 
 
 def test_ta_pati_sekla_atkartoja_ta_pati_marstruta(client_a):
-    """Sėkla leidžia atkartoti maršrutą (reikia demonstravimui ir testams)."""
     first = generate(client_a, seed=2026)
     second = generate(client_a, seed=2026)
 
@@ -62,7 +48,6 @@ def test_ta_pati_sekla_atkartoja_ta_pati_marstruta(client_a):
 
 
 def test_sugeneruotas_marstrutas_ne_prastesnis_uz_artimiausia_kaimyna(client_a):
-    """2-opt ir keli paleidimai neturi duoti blogesnio rezultato už NN."""
     reference = client_a["service"].route_minutes(
         client_a["orders"],
         client_a["matrix"],

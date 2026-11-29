@@ -1,9 +1,3 @@
-"""Komandinės eilutės sąsaja.
-
-Sąsaja tik nuskaito argumentus ir atspausdina rezultatą – jokių verslo
-taisyklių čia nėra.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -116,12 +110,10 @@ def _format_route(sequence: tuple[str, ...]) -> str:
 
 
 def _reason(error: InvalidInitialRouteError) -> str:
-    """Nuima „pradinis“ iš klaidos teksto – kalbama apie galutinį maršrutą."""
     return str(error).removeprefix("Neteisingas pradinis maršrutas: ")
 
 
 def load_orders(args: argparse.Namespace) -> list:
-    """Užsakymai iš CSV arba – su ``--generate`` – iš didelės bibliotekos."""
     data_root = Path(args.data)
     if args.generate is not None:
         library = OrderLibrary(data_root)
@@ -233,11 +225,6 @@ def run(args: argparse.Namespace) -> int:
 
 
 def _print_steps(orders: list, steps: list) -> None:
-    """Maršruto suskaidymas: kelionė, iškrovimas ir kaupiamasis laikas.
-
-    Rodo, iš ko susideda bendra trukmė – įskaitant iškrovimą už kiekvieną
-    to paties adreso užsakymą (vienas aplankymas, keli iškrovimai).
-    """
     per_address: dict[str, int] = {}
     for order in orders:
         per_address[order.address] = per_address.get(order.address, 0) + 1
@@ -255,7 +242,6 @@ def _print_steps(orders: list, steps: list) -> None:
 
 
 def _configure_output_encoding() -> None:
-    """Užtikrina lietuviškų simbolių išvestį ir Windows konsolėje."""
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
         if reconfigure is not None:

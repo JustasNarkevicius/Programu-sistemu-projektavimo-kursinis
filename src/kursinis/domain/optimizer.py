@@ -1,20 +1,3 @@
-"""Maršruto optimizavimo branduolys.
-
-Realizuotas artimiausio kaimyno (nearest neighbour) algoritmas, kaip
-numatyta I etapo projektavimo dokumente. Heuristika negarantuoja
-globalaus optimumo, todėl rezultatas visada lyginamas su pradiniu
-maršrutu – žr. :func:`select_best_route`.
-
-Kad maršrutas būtų generuojamas **iš naujo kiekvieną kartą**, o ne visada
-tas pats, papildomai naudojama:
-
-* :func:`random_initial_route` – atsitiktinė pradinė (palyginimo) seka,
-* :func:`randomized_nearest_neighbor_route` – artimiausias kaimynas, kuris
-  iš kelių artimiausių kandidatų renkasi atsitiktinai,
-* :func:`two_opt` – 2-opt pagerinimas (atvirkštinių atkarpų tikrinimas),
-* :func:`move_stop` – vienos stotelės perkėlimas rankiniam redagavimui.
-"""
-
 from __future__ import annotations
 
 import random
@@ -31,15 +14,6 @@ def route_breakdown(
     unload_minutes: int,
     deliveries_per_address: Mapping[str, int] | None = None,
 ) -> list[RouteStep]:
-    """Maršrutas atkarpa po atkarpos: kelionė, iškrovimas ir kaupiamasis laikas.
-
-    Kiekviena atkarpa rodo kelionę nuo ankstesnės stotelės, iškrovimą
-    pasiektoje stotelėje ir laiką nuo išvažiavimo iš sandėlio. Iškrovimas
-    skaičiuojamas už kiekvieną tame adrese esantį užsakymą
-    (``deliveries_per_address``), sandėliui – neskaičiuojamas. Paskutinė
-    atkarpa grąžina į sandėlį, todėl jos ``total_minutes`` yra bendra
-    maršruto trukmė (žr. :func:`route_minutes`).
-    """
     stops = list(sequence)
     if len(stops) < 2:
         return []
@@ -70,14 +44,6 @@ def route_minutes(
     unload_minutes: int,
     deliveries_per_address: Mapping[str, int] | None = None,
 ) -> int:
-    """Bendra maršruto trukmė minutėmis.
-
-    Trukmė = kelionės laikas tarp gretimų taškų + iškrovimas kiekviename
-    pristatymo taške. Sandėlis nėra pristatymo taškas, todėl iškrovimas
-    jam neskaičiuojamas. Kiekvienas adresas aplankomas vieną kartą, tačiau
-    iškrovimas skaičiuojamas už kiekvieną tame adrese esantį užsakymą
-    (``deliveries_per_address``).
-    """
     steps = route_breakdown(
         sequence, matrix, unload_minutes, deliveries_per_address
     )
@@ -88,11 +54,6 @@ def nearest_neighbor_route(
     addresses: Iterable[str],
     matrix: DistanceMatrix,
 ) -> tuple[str, ...]:
-    """Artimiausio kaimyno seka: sandėlis -> ... -> sandėlis.
-
-    Lygių kelionės laikų atveju pasirenkamas abėcėlės tvarka pirmesnis
-    adresas, kad rezultatas būtų deterministinis.
-    """
     unvisited = set(addresses)
     sequence = [WAREHOUSE_KEY]
     current = WAREHOUSE_KEY
@@ -111,7 +72,6 @@ def nearest_neighbor_route(
 
 
 def initial_route(addresses: Iterable[str]) -> tuple[str, ...]:
-    """Pradinis (neoptimizuotas) maršrutas – užsakymų įvedimo tvarka."""
     return (WAREHOUSE_KEY, *addresses, WAREHOUSE_KEY)
 
 
@@ -119,7 +79,6 @@ def validate_initial_route(
     sequence: tuple[str, ...],
     addresses: Iterable[str],
 ) -> tuple[str, ...]:
-    """Patikrina, ar pradinis maršrutas yra tų pačių adresų S...S permutacija."""
     expected = set(addresses)
     inner = list(sequence)
 
@@ -150,7 +109,6 @@ def validate_initial_route(
 
 
 def _summarise(label: str, items: list[str], limit: int = 3) -> str:
-    """Sutrumpina ilgą adresų sąrašą, kad pranešimas liktų įskaitomas."""
     if len(items) <= limit:
         return f"{label}: {items}"
     shown = items[:limit]
@@ -165,21 +123,6 @@ def select_best_route(
     deliveries_per_address: Mapping[str, int] | None = None,
     avoid_sequence: Sequence[str] | None = None,
 ) -> Route:
-    """Pasirenka pigiausią kandidatą pagal 2-ąją verslo taisyklę.
-
-    Tai **vienintelė** vieta, kurioje realizuota taisyklė „rezultatas neturi
-    būti ilgesnis už pradinį maršrutą“:
-
-    * geriausias kandidatas trumpesnis už pradinę seką → grąžinamas jis,
-      ``improved=True``;
-    * kandidatas ilgesnis **arba tokio pat ilgio** → grąžinama pradinė seka,
-      ``improved=False`` (heuristika negarantuoja globalaus optimumo, todėl
-      prastesnio ar lygiaverčio rezultato priimti negalima).
-
-    ``avoid_sequence`` leidžia prašyti kito sprendinio nei ankstesnis
-    (sąsajos mygtukas „Generuoti iš naujo“) – jis atmetamas, jei yra iš ko
-    rinktis.
-    """
     initial_total = route_minutes(
         initial, matrix, unload_minutes, deliveries_per_address
     )
@@ -219,7 +162,6 @@ def select_route(
     unload_minutes: int,
     deliveries_per_address: Mapping[str, int] | None = None,
 ) -> Route:
-    """Tas pats sprendimas vienam kandidatui (žr. :func:`select_best_route`)."""
     return select_best_route(
         initial,
         [optimized],
@@ -233,12 +175,6 @@ def random_initial_route(
     addresses: Iterable[str],
     rng: random.Random | None = None,
 ) -> tuple[str, ...]:
-    """Atsitiktinė pradinė seka – visi adresai, bet atsitiktine tvarka.
-
-    Naudojama, kai pradinis maršrutas nenurodytas: bazė tada nėra ta pati
-    kiekvieną kartą, todėl ir rezultatas „atsinaujina“. Perdavus
-    :class:`random.Random` su sėkla, seka atkuriama.
-    """
     stops = list(addresses)
     (rng or random).shuffle(stops)
     return (WAREHOUSE_KEY, *stops, WAREHOUSE_KEY)
@@ -250,12 +186,6 @@ def randomized_nearest_neighbor_route(
     rng: random.Random | None = None,
     candidates: int = 3,
 ) -> tuple[str, ...]:
-    """Artimiausias kaimynas, renkantis iš kelių artimiausių kandidatų.
-
-    Vietoje griežto minimumo imami ``candidates`` artimiausi neaplankyti
-    taškai ir vienas jų parenkamas atsitiktinai. Taip gaunami skirtingi
-    paleidimai, iš kurių :func:`two_opt` išrenka geriausią.
-    """
     generator = rng or random
     remaining = list(dict.fromkeys(addresses))
     limit = max(1, candidates)
@@ -286,13 +216,6 @@ def two_opt(
     matrix: DistanceMatrix,
     max_passes: int | None = None,
 ) -> tuple[str, ...]:
-    """2-opt pagerinimas: atvirkštinės atkarpos, trumpinančios maršrutą.
-
-    Maršrutas prasideda ir baigiasi sandėlyje, todėl atkarpų apvertimas
-    niekada nekeičia pirmos ir paskutinės stotelės. Kiekviename žingsnyje
-    priimamas pirmas trumpinantis pakeitimas; žingsnių skaičius ribojamas,
-    kad dideli maršrutai liktų greiti (žr. 4 skyriaus našumo kriterijų).
-    """
     stops = list(sequence)[1:-1]
     if len(stops) < 3:
         return tuple(sequence)
@@ -331,12 +254,6 @@ def two_opt(
 
 
 def move_stop(sequence: Sequence[str], index: int, delta: int) -> tuple[str, ...]:
-    """Perkelia vieną stotelę per ``delta`` pozicijų rankiniam redagavimui.
-
-    ``index`` – stotelės numeris sekoje (1 = pirmoji po sandėlio).
-    Sandėlis (pirmas ir paskutinis elementas) nejudinamas; perkėlimas už
-    maršruto ribų tiesiog nieko nekeičia.
-    """
     stops = list(sequence)
     last_stop = len(stops) - 2
     if delta == 0 or last_stop < 1 or index < 1 or index > last_stop:

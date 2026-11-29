@@ -1,25 +1,3 @@
-"""Streamlit sąsaja.
-
-Sąsaja tik surenka įvestį ir parodo rezultatą – visos verslo taisyklės
-lieka :mod:`kursinis.application` ir :mod:`kursinis.domain` sluoksniuose.
-
-Paleidimas::
-
-    uv run streamlit run src/kursinis/web/app.py
-
-Sąsajos eiga:
-
-1. Užsakymai – pavyzdiniai kliento (``orders.csv``) arba **sugeneruoti iš
-   didelės bibliotekos** mygtuku „Generuoti naujus užsakymus“. Generuoti
-   galima kiek nori kartų; kiekvienas paspaudimas duoda naują atsitiktinę
-   imtį.
-2. Pradinis maršrutas – atsitiktinė visų užsakymų tvarka, kurią galima
-   redaguoti (lentelė + „Aukštyn“ / „Žemyn“ / „Atstatyti“).
-3. Maršrutas generuojamas mygtuku „Optimizuoti maršrutą“, o „Generuoti iš
-   naujo“ duoda kitą atsitiktinį sprendinį.
-4. Galutinę seką taip pat galima redaguoti rankiniu būdu.
-"""
-
 from __future__ import annotations
 
 import random
@@ -29,46 +7,38 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-# Leidžia paleisti ``streamlit run src/kursinis/web/app.py`` be įdiegto paketo.
 SRC = Path(__file__).resolve().parents[2]
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from kursinis.application.marsruto_servisas import RoutingService  # noqa: E402
-from kursinis.application.uzsakymu_generatorius import OrderGenerator  # noqa: E402
-from kursinis.domain.errors import RouteError  # noqa: E402
-from kursinis.domain.models import (  # noqa: E402
+from kursinis.application.marsruto_servisas import RoutingService
+from kursinis.application.uzsakymu_generatorius import OrderGenerator
+from kursinis.domain.errors import RouteError
+from kursinis.domain.models import (
     WAREHOUSE_KEY,
     DistanceMatrix,
     Order,
     Route,
     RouteStep,
 )
-from kursinis.domain.optimizer import move_stop, random_initial_route  # noqa: E402
-from kursinis.infrastructure.kliento_duomenys import (  # noqa: E402
+from kursinis.domain.optimizer import move_stop, random_initial_route
+from kursinis.infrastructure.kliento_duomenys import (
     ClientScopedRepository,
 )
-from kursinis.infrastructure.uzsakymu_biblioteka import OrderLibrary  # noqa: E402
+from kursinis.infrastructure.uzsakymu_biblioteka import OrderLibrary
 
 DATA_ROOT = Path(__file__).resolve().parents[3] / "data"
 
-#: ``st.session_state`` raktai, kuriuos naudoja sąsaja.
 RESULTS = "rezultatas"
 INITIAL_BASE = "pradinis_atsitiktinis"
 ORDERS = "uzsakymai"
 HISTORY = "istorija"
 
-#: Kiek paskutinių generavimų rodoma „Maršrutų peržiūroje“.
 HISTORY_LIMIT = 20
 
 
 @st.cache_data(show_spinner=False)
 def available_clients(data_root: str) -> list[str]:
-    """Klientai = poaplankiai, turintys ``orders.csv``.
-
-    Kelionės laikų matrica yra bendra (``<data_root>/travel_times.csv``),
-    todėl kliento kataloge ieškoma tik užsakymų.
-    """
     root = Path(data_root)
     if not root.is_dir():
         return []
@@ -81,7 +51,6 @@ def available_clients(data_root: str) -> list[str]:
 
 @st.cache_data(show_spinner=False)
 def library_size(data_root: str) -> int:
-    """Kiek užsakymų yra bendroje bibliotekoje (rodoma sąsajoje)."""
     try:
         return OrderLibrary(data_root).size
     except RouteError:
@@ -90,7 +59,6 @@ def library_size(data_root: str) -> int:
 
 @st.cache_data(show_spinner=False)
 def load_matrix(data_root: str, client_id: str) -> DistanceMatrix:
-    """Bendra kelionės laikų matrica (nuskaitoma vieną kartą)."""
     return ClientScopedRepository(client_id, data_root).load_matrix()
 
 
@@ -103,12 +71,6 @@ def route_stop_rows(
     steps: list[RouteStep] | None = None,
     orders: list[Order] | None = None,
 ) -> list[dict[str, object]]:
-    """Stotelių lentelė; sandėlis žymimas atskirai.
-
-    Perdavus ``steps`` (maršruto suskaidymą), pridedami kelionės, iškrovimo
-    ir kaupiamojo laiko stulpeliai – taip matoma, iš ko susideda bendra
-    trukmė, įskaitant iškrovimą už kiekvieną to paties adreso užsakymą.
-    """
     per_address: dict[str, int] = {}
     for order in orders or []:
         per_address[order.address] = per_address.get(order.address, 0) + 1
@@ -133,9 +95,8 @@ def route_stop_rows(
 
 
 def history_row(number: int, result: dict[str, object]) -> dict[str, object]:
-    """Vienas „Maršrutų peržiūra“ sąrašo įrašas iš generavimo rezultato."""
-    initial_minutes = int(result["initial_minutes"])  # type: ignore[arg-type]
-    algorithm_minutes = int(result["algorithm_minutes"])  # type: ignore[arg-type]
+    initial_minutes = int(result["initial_minutes"])
+    algorithm_minutes = int(result["algorithm_minutes"])
     return {
         "Nr.": number,
         "Sėkla": result["seed"],
@@ -151,18 +112,12 @@ def remember_route(
     history: list[dict[str, object]],
     result: dict[str, object],
 ) -> list[dict[str, object]]:
-    """Grąžina atnaujintą maršrutų peržiūros sąrašą (naujausias viršuje).
-
-    Numeracija tęsiama, o ne perskaičiuojama, todėl iš sąrašo iškritus
-    seniems įrašams generavimų numeriai nesusidvejina.
-    """
     number = max((int(row["Nr."]) for row in history), default=0) + 1
     updated = [history_row(number, result), *history]
     return updated[:HISTORY_LIMIT]
 
 
 def order_rows(orders: list[Order]) -> list[dict[str, object]]:
-    """Užsakymų lentelė."""
     return [
         {
             "Užsakymo Nr.": order.order_id,
@@ -174,16 +129,14 @@ def order_rows(orders: list[Order]) -> list[dict[str, object]]:
 
 
 def stops_to_sequence(stops: list[str]) -> tuple[str, ...]:
-    """Lentelės reikšmės -> seka ``S ... S`` (tuščios eilutės praleidžiamos)."""
     cleaned = [str(stop).strip() for stop in stops]
     return (WAREHOUSE_KEY, *[stop for stop in cleaned if stop], WAREHOUSE_KEY)
 
 
 def column_values(table: object, column: str) -> list[str]:
-    """``st.data_editor`` gražina DataFrame arba sąrašą žodynų."""
     if hasattr(table, "columns"):
-        return [str(value) for value in table[column].tolist()]  # type: ignore[index]
-    return [str(row[column]) for row in table]  # type: ignore[union-attr,index]
+        return [str(value) for value in table[column].tolist()]
+    return [str(row[column]) for row in table]
 
 
 def manual_edit_notice(
@@ -191,7 +144,6 @@ def manual_edit_notice(
     manual_minutes: int,
     initial_minutes: int,
 ) -> tuple[str, str] | None:
-    """Ką pasakyti apie rankiniu būdu suredaguotą galutinę seką."""
     if manual_minutes == algorithm_minutes:
         return None
 
@@ -222,7 +174,6 @@ def generate_route(
     initial_sequence: tuple[str, ...],
     avoid_sequence: tuple[str, ...] | None = None,
 ) -> dict[str, object]:
-    """Sugeneruoja maršrutą ir viską, ko reikia sąsajai atvaizduoti."""
     seed = random.randrange(1, 1_000_000)
     route: Route = service.optimize(
         client_id=client_id,
@@ -251,7 +202,6 @@ def _move_controls(
     version: int,
     reset_sequence: tuple[str, ...],
 ) -> tuple[str, ...] | None:
-    """Aukštyn / Žemyn / Atstatyti mygtukai vienai maršruto lentelei."""
     stops = sequence[1:-1]
     if not stops:
         return None
@@ -281,15 +231,6 @@ def _remember(
     version: int,
     state_key: str,
 ) -> None:
-    """Įsimena lentelėje suredaguotą seką ir perpiešia sąsają.
-
-    ``st.data_editor`` redagavimą laiko tik savo viduje (kaip pakeitimų
-    sąrašą), todėl be šio žingsnio bet kuris kitas perpiešimas (mygtukas,
-    šoninio meniu pakeitimas) redagavimą numestų ir „Skirtumas nuo
-    algoritmo“ vėl taptų ``+0 min``. Todėl pakeitimas įrašomas į
-    ``st.session_state`` ir lentelė perkuriama su nauju raktu – taip
-    rodoma seka ir skaičiuojama seka niekada neišsiskiria.
-    """
     if list(stops) == list(previous):
         return
 
@@ -354,7 +295,6 @@ def main() -> None:
 
     service = RoutingService(unload_minutes=int(unload_minutes))
 
-    # --- Užsakymai: pavyzdiniai arba generuoti iš bibliotekos --------------
     if state.get("uzsakymu_klientas") != client_id:
         state["uzsakymu_klientas"] = client_id
         state[ORDERS] = ClientScopedRepository(client_id, DATA_ROOT).load_orders()
@@ -386,9 +326,6 @@ def main() -> None:
         st.error(f"Klientas `{client_id}` neturi užsakymų.")
         st.stop()
 
-    # Maršrute kiekvienas adresas aplankomas vieną kartą, todėl seka
-    # sudaroma iš unikalių adresų (užsakymų tame pačiame adrese gali būti
-    # keli – iškrovimas tada skaičiuojamas už kiekvieną).
     addresses = list(dict.fromkeys(order.address for order in orders))
 
     matrix = load_matrix(root, client_id)
@@ -423,7 +360,6 @@ def main() -> None:
         )
     st.dataframe(order_rows(orders), width="stretch", hide_index=True)
 
-    # --- Pradinis maršrutas (redaguojamas PRIEŠ generavimą) ---------------
     st.subheader("Pradinis maršrutas")
     base_sequence = tuple(state[INITIAL_BASE])
     initial_version = int(state.get("pradinis_versija", 0))
@@ -470,7 +406,6 @@ def main() -> None:
         )
     )
 
-    # --- Generavimas ------------------------------------------------------
     result = state.get(RESULTS)
     primary_column, regenerate_column = st.columns(2)
     if primary_column.button("Optimizuoti maršrutą", type="primary", key="generuoti"):
@@ -502,7 +437,6 @@ def main() -> None:
         state[HISTORY] = remember_route(list(state.get(HISTORY) or []), generated_route)
         st.rerun()
 
-    # --- Rezultatas -------------------------------------------------------
     result = state.get(RESULTS)
     if not result:
         return
@@ -548,7 +482,6 @@ def main() -> None:
         st.markdown("**Pradinė seka**")
         st.code(format_route(tuple(result["initial_sequence"])), language=None)
 
-    # --- Galutinė seka (redaguojama PO generavimo) ------------------------
     st.markdown("**Galutinis maršrutas (redaguojamas)**")
     final_version = int(state.get("galutinis_versija", 0))
     final_display = list(
@@ -633,7 +566,6 @@ def main() -> None:
             hide_index=True,
         )
 
-    # --- Maršrutų peržiūra: paskutiniai generavimai ------------------------
     history = list(state.get(HISTORY) or [])
     if history:
         st.subheader("Maršrutų peržiūra")

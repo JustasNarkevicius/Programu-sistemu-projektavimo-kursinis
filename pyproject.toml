@@ -8,8 +8,6 @@ authors = [
 ]
 requires-python = ">=3.14"
 dependencies = [
-    # pandas naudojamas Streamlit lentelėse – įvardytas tiesiogiai, o ne
-    # pasikliaujama tranzityvine priklausomybe per streamlit.
     "pandas>=2.2",
     "streamlit>=1.67.0",
 ]
@@ -35,10 +33,11 @@ line-length = 88
 target-version = "py314"
 
 [tool.ruff.lint]
-# Bazinės klaidos + importų tvarka + modernus Python + paprastinimai.
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4"]
-# Ilgos eilutės netikrinamos: lietuviški adresai ir pranešimai ilgi.
 ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/kursinis/web/app.py" = ["E402"]
 
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14.0"]

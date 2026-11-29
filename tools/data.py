@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import argparse
@@ -16,7 +15,6 @@ SEED = 2026
 MATRIX = DATA / "travel_times.csv"
 ORDERS_LIBRARY = DATA / "orders_library.csv"
 
-#: Naujos Vilniaus gatvės (60). Esami adresai ne kartojami.
 NEW_STREETS = (
     "Aguonu g. 5",
     "Apkasu g. 9",
@@ -80,7 +78,6 @@ NEW_STREETS = (
     "Zveryno g. 3",
 )
 
-#: Nauji Lietuvos miestai (28). Esami miestai ne kartojami.
 NEW_TOWNS = (
     "Anyksciai",
     "Birzai",
@@ -112,40 +109,25 @@ NEW_TOWNS = (
     "Zarasai",
 )
 
-#: Laiko nuo sandėlio intervalai, suderinti su esamais duomenimis.
 STREET_MINUTES = (6, 42)
 TOWN_MINUTES = (60, 280)
 
-#: Kiek užsakymų tenka vienam adresui (miestas, gatvė).
 TOWN_ORDERS = (2, 4)
 STREET_ORDERS = (4, 6)
 
-#: Matricos laikų žodynas: raktas – nesutvarkyta adresų pora (matrica simetriška).
 Times = dict[frozenset[str], int]
 
-#: Gatvės tipo žymenys, pagal kuriuos atskiriamas miestas nuo gatvės.
 STREET_MARKERS = (" g. ", " pr. ", " pl. ", " kel. ")
 
 
 def utf8_console() -> None:
-    """Perjungia išvestį į UTF-8.
-
-    Numatytoji Windows konsolė (``cp1252``) lietuviškų pranešimų nejstengia
-    išspausdinti ir įrankis nulūžtų su ``UnicodeEncodeError``.
-    """
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
         if reconfigure is not None:
             reconfigure(encoding="utf-8")
 
 
-# ---------------------------------------------------------------------------
-# Matrica (data/travel_times.csv)
-# ---------------------------------------------------------------------------
-
-
 def read_matrix(path: Path) -> Times:
-    """Skaito ``from,to,minutes`` į nesutvarkytų porų žodyną."""
     times: Times = {}
     with path.open(encoding="utf-8", newline="") as handle:
         for row in csv.DictReader(handle):
@@ -153,7 +135,6 @@ def read_matrix(path: Path) -> Times:
             target = row["to"].strip()
             key = frozenset((source, target))
             if len(key) != 2:
-                # Poros „S – S“ negali būti: kelionės laikas pačiam sau neturi prasmės.
                 continue
             minutes = int(row["minutes"])
             previous = times.get(key)
@@ -171,7 +152,6 @@ def write_matrix(path: Path, times: Times) -> None:
     for pair, minutes in times.items():
         source, target = sorted(pair)
         if WAREHOUSE in pair:
-            # Sandėlis failuose visada rašomas pirmas.
             source, target = WAREHOUSE, target if source == WAREHOUSE else source
         rows.append((source, target, minutes))
     rows.sort()
@@ -182,12 +162,10 @@ def write_matrix(path: Path, times: Times) -> None:
 
 
 def matrix_addresses(times: Times) -> list[str]:
-    """Visi matricos pristatymo adresai (be sandėlio)."""
     return sorted({point for pair in times for point in pair if point != WAREHOUSE})
 
 
 def hub_minutes(times: Times) -> dict[str, int]:
-    """Kelionės laikai nuo sandėlio kiekvienam adresui."""
     return {
         point: minutes
         for pair, minutes in times.items()
@@ -198,7 +176,6 @@ def hub_minutes(times: Times) -> dict[str, int]:
 
 
 def merge_clients(sources: list[Path]) -> int:
-    """Sujungia klientų matricas į bendrą failą; grąžina užpildytų porų skaičių."""
     merged: Times = {}
     for path in sources:
         merged.update(read_matrix(path))
@@ -223,7 +200,6 @@ def merge_clients(sources: list[Path]) -> int:
 
 
 def expand(times: Times) -> int:
-    """Prideda trūkstamus adresus ir poras; grąžina pridėtų adresų skaičių."""
     rng = random.Random(SEED)
     hub = hub_minutes(times)
     added = 0
@@ -250,22 +226,6 @@ def expand(times: Times) -> int:
 
 
 def check_matrix(times: Times) -> None:
-    """Tikrina matricos pilnumą ir kelią per sandėlį.
-
-    Kietai tikrinama:
-
-    * ar kiekvienas adresas turi laiką nuo sandėlio ``S``;
-    * ar kiekviena adresų pora turi laiką (matrica pilna);
-    * ar galioja kelią per sandėlį apibūdinanti nelygybė
-      ``t(A, B) <= t(A, S) + t(S, B)`` – būtent ji naudojama generuojant
-      trūkstamas poras.
-
-    Pilna trikampio nelygybė (``t(A, C) <= t(A, B) + t(B, C)``) pavyzdiniuose
-    duomenyse negarantuojama: laikai sugeneruoti atsitiktinai laikantis tik
-    kelio per sandėlį taisyklės, todėl pažeidimai tik suskaičiuojami ir
-    parodomi, bet nelaikomi klaida. Maršruto algoritmui trikampio nelygybė
-    nereikalinga.
-    """
     addresses = matrix_addresses(times)
     nodes = [WAREHOUSE, *addresses]
 
@@ -321,18 +281,11 @@ def check_matrix(times: Times) -> None:
     )
 
 
-# ---------------------------------------------------------------------------
-# Užsakymų biblioteka (data/orders_library.csv)
-# ---------------------------------------------------------------------------
-
-
 def is_town(address: str) -> bool:
-    """Miestas neturi gatvės tipo žymens („g.“, „pr.“, „pl.“, „kel.“)."""
     return not any(marker in address for marker in STREET_MARKERS)
 
 
 def build_library(addresses: list[str]) -> list[tuple[str, str]]:
-    """Biblioteka: po 2–4 užsakymus miestui ir 4–6 gatvei, numeriai iš eilės."""
     rng = random.Random(SEED)
     per_address: list[tuple[str, str]] = []
 
@@ -386,10 +339,6 @@ def check_library(addresses: list[str]) -> None:
     print("OK: visi bibliotekos adresai yra matricoje, order_id unikalūs.")
 
 
-# ---------------------------------------------------------------------------
-# Komandinė eilutė
-# ---------------------------------------------------------------------------
-
 COMMANDS = {
     "matrix": "sujungti klientų matricas į bendrą matricą ir patikrinti",
     "expand": "papildyti matricą naujais adresais (išplėsti iki 120 adresų)",
@@ -439,7 +388,7 @@ HANDLERS = {
 def main() -> None:
     utf8_console()
     parser = argparse.ArgumentParser(
-        description=__doc__,
+        description="Pavyzdinių duomenų įrankis: kelionės laikų matrica ir užsakymų biblioteka.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     subparsers = parser.add_subparsers(dest="command", required=True)

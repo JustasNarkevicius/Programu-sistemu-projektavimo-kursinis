@@ -1,10 +1,3 @@
-"""Streamlit sąsajos pagalbinių funkcijų testai.
-
-Sąsaja neturi savo verslo logikos, todėl tikrinami tik tie elementai,
-kuriuos ji prideda: maršruto formavimas, stotelių lentelė ir klientų sąrašas.
-Pati Streamlit aplikacija paleidžiama rankiniu būdu.
-"""
-
 from __future__ import annotations
 
 import importlib.util
@@ -26,7 +19,6 @@ def web_app():
 
 
 def test_format_route_rodo_marstruta_su_rodykle(web_app):
-    """Maršrutas atvaizduojamas ta pačia forma kaip CLI."""
     assert web_app.format_route(("S", "A", "B", "S")) == "S -> A -> B -> S"
 
 
@@ -37,7 +29,6 @@ def _order(order_id: str, address: str):
 
 
 def test_stoteliu_lentele_su_suskaidymu_rodo_laikus(web_app):
-    """Perdavus suskaidymą, lentelė rodo kelionę, iškrovimą ir laiką iš viso."""
     from kursinis.domain.models import DistanceMatrix, RouteStep
 
     matrix = DistanceMatrix()
@@ -61,7 +52,6 @@ def test_stoteliu_lentele_su_suskaidymu_rodo_laikus(web_app):
 
 
 def test_marstrutu_perziura_rodo_naujausia_irasa_pirmiau(web_app):
-    """Istorijos sąraše naujausias generavimas – pirmas, o sąrašas ribojamas."""
     result = {
         "seed": 42,
         "orders": 12,

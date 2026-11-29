@@ -1,5 +1,3 @@
-"""Paslaugos lygio testai: verslo taisyklės ir pavyzdiniai duomenys."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -11,13 +9,6 @@ DATA_ROOT = Path(__file__).resolve().parents[1] / "data"
 
 
 def test_pirmo_etapo_pavyzdys_sutrumpina_80_iki_60_min(matrix, etalono_uzsakymai):
-    """I etapo pavyzdys (matrica A/B/C): 80 min -> 60 min.
-
-    Tikrinama su fixture duomenimis, o ne su CSV, kad pavyzdys liktų
-    stabilus nepriklausomai nuo pavyzdinių duomenų dydžio. Pradinė seka
-    nurodoma aiškiai, nes be jos sąsaja ima **atsitiktinę** pradinę seką
-    (žr. ``test_atsitiktinis_generavimas.py``) ir 80 min būtų nebūtina.
-    """
     service = RoutingService(unload_minutes=5)
     initial_sequence = (
         "S",
@@ -40,7 +31,6 @@ def test_pirmo_etapo_pavyzdys_sutrumpina_80_iki_60_min(matrix, etalono_uzsakymai
 
 
 def test_client_a_pavyzdiniai_duomenys_sutrumpina_marstruta():
-    """client_a pavyzdiniai duomenys: 20 užsakymų, maršrutas sutrumpėja."""
     repository = ClientScopedRepository("client_a", DATA_ROOT)
     orders = repository.load_orders()
     matrix = repository.load_matrix()
@@ -55,11 +45,10 @@ def test_client_a_pavyzdiniai_duomenys_sutrumpina_marstruta():
 
     assert route.total_minutes < initial_minutes
     assert route.improved is True
-    assert len(route.sequence) == 22  # S + 20 adresų + S
+    assert len(route.sequence) == 22
 
 
 def test_taisykle_1_marstrutas_prasideda_ir_baigiasi_sandelyje():
-    """1 taisyklė: maršrutas prasideda ir pasibaigia sandėlyje."""
     repository = ClientScopedRepository("client_b", DATA_ROOT)
     route = RoutingService().optimize(
         "client_b", repository.load_orders(), repository.load_matrix()
@@ -70,7 +59,6 @@ def test_taisykle_1_marstrutas_prasideda_ir_baigiasi_sandelyje():
 
 
 def test_taisykle_2_rezultatas_ne_ilgesnis_uz_pradini():
-    """2 taisyklė: rezultatas niekada ilgesnis už pradinį."""
     repository = ClientScopedRepository("client_b", DATA_ROOT)
     orders = repository.load_orders()
     matrix = repository.load_matrix()
@@ -83,7 +71,6 @@ def test_taisykle_2_rezultatas_ne_ilgesnis_uz_pradini():
 
 
 def test_taisykle_3_kiekvienas_adresas_aplankomas_viena_karta():
-    """3 taisyklė: kiekvienas pristatymo adresas aplankomas vieną kartą."""
     repository = ClientScopedRepository("client_a", DATA_ROOT)
     orders = repository.load_orders()
     route = RoutingService().optimize(
@@ -93,5 +80,3 @@ def test_taisykle_3_kiekvienas_adresas_aplankomas_viena_karta():
     stops = route.sequence[1:-1]
     assert len(stops) == len(set(stops))
     assert set(stops) == {order.address for order in orders}
-
-
