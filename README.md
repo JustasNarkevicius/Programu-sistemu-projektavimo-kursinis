@@ -564,12 +564,4 @@ eilutę), o verslo logikos jame nėra: `web/app.py` kviečia tą patį
 nebūtų įdiegtas, CLI ir visi testai veikia be jo (`test_web_sasaja.py`
 naudoja `importorskip`).
 
-**Kodėl ne AI?** I etape nurodyta, kad AI nėra sistemos funkcionalumo dalis,
-todėl jokių išorinių paslaugų kviesti nereikia.
 
----
-
-## Ką daryti toliau (III etapui)
-
-Kokybės atributo (našumo) matavimas, prisijungimas ir rolės, klientui skirta
-konfigūracija, konteinerizuotas paleidimas.
