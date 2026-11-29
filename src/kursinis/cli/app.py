@@ -7,16 +7,18 @@ taisyklių čia nėra.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import random
 import sys
+from dataclasses import asdict
 from pathlib import Path
 
 from ..application.marsruto_servisas import RoutingService
 from ..application.uzsakymu_generatorius import OrderGenerator
 from ..domain.errors import InvalidInitialRouteError, InvalidRouteError, RouteError
 from ..domain.models import WAREHOUSE_KEY
-from ..domain.optimizer import random_initial_route
+from ..domain.optimizer import initial_route, random_initial_route
 from ..infrastructure.kliento_duomenys import ClientScopedRepository
 from ..infrastructure.uzsakymu_biblioteka import OrderLibrary
 
@@ -50,8 +52,18 @@ def build_parser() -> argparse.ArgumentParser:
         "--initial-route",
         default=None,
         help=(
-            "Pradinis maršrutas, pvz. 'C,A,B'. Nenurodžius – atsitiktinė "
-            "visų užsakymų tvarka."
+            "Pradinis maršrutas, pvz. 'C,A,B'. Nenurodžius – seka imama pagal "
+            "--initial-order."
+        ),
+    )
+    parser.add_argument(
+        "--initial-order",
+        choices=("random", "csv"),
+        default="random",
+        help=(
+            "Kaip sudaryti pradinę seką, kai --initial-route nenurodytas: "
+            "'random' – atsitiktinė tvarka (numatytoji), 'csv' – užsakymų "
+            "įvedimo tvarka (pakartojama lyginimo bazinė linija)."
         ),
     )
     parser.add_argument(
@@ -82,6 +94,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--json",
         action="store_true",
         help="Rezultatą išvesti JSON formatu.",
+    )
+    parser.add_argument(
+        "--steps",
+        action="store_true",
+        help=(
+            "Papildomai atspausdinti maršruto suskaidymą: kelionę, iškrovimą ir "
+            "kaupiamąjį laiką prie kiekvienos stotelės."
+        ),
     )
     return parser
 
@@ -123,6 +143,8 @@ def run(args: argparse.Namespace) -> int:
 
     if args.initial_route is not None:
         initial = _parse_route(args.initial_route)
+    elif args.initial_order == "csv":
+        initial = initial_route(addresses)
     else:
         initial = random_initial_route(addresses, random.Random(args.seed))
 
@@ -143,6 +165,7 @@ def run(args: argparse.Namespace) -> int:
             raise InvalidRouteError(_reason(error)) from None
 
     final_minutes = service.route_minutes(orders, matrix, final_sequence)
+    steps = service.breakdown(orders, matrix, final_sequence)
     saved = initial_minutes - final_minutes
 
     if args.json:
@@ -152,6 +175,7 @@ def run(args: argparse.Namespace) -> int:
                     "client_id": args.client,
                     "orders": len(orders),
                     "seed": args.seed,
+                    "initial_order": args.initial_order,
                     "initial_route": list(initial),
                     "initial_minutes": initial_minutes,
                     "algorithm_route": list(route.sequence),
@@ -161,6 +185,7 @@ def run(args: argparse.Namespace) -> int:
                     "improved": final_minutes < initial_minutes,
                     "manually_edited": args.final_route is not None,
                     "saved_minutes": saved,
+                    "steps": [asdict(step) for step in steps],
                 },
                 ensure_ascii=False,
                 indent=2,
@@ -200,7 +225,33 @@ def run(args: argparse.Namespace) -> int:
             f"Sutaupyta:       {saved} min (rankinis maršrutas ilgesnis už pradinį)"
         )
 
+    if args.steps:
+        print()
+        _print_steps(orders, steps)
+
     return 0
+
+
+def _print_steps(orders: list, steps: list) -> None:
+    """Maršruto suskaidymas: kelionė, iškrovimas ir kaupiamasis laikas.
+
+    Rodo, iš ko susideda bendra trukmė – įskaitant iškrovimą už kiekvieną
+    to paties adreso užsakymą (vienas aplankymas, keli iškrovimai).
+    """
+    per_address: dict[str, int] = {}
+    for order in orders:
+        per_address[order.address] = per_address.get(order.address, 0) + 1
+
+    print(f"{'Nr.':>3}  {'Stotelė':32} {'Kelionė':>8} {'Iškrovimas':>11} "
+          f"{'Iš viso':>8}")
+    for step in steps:
+        address = "SANDĖLIS" if step.is_warehouse else step.address
+        deliveries = "" if step.is_warehouse else f" ({per_address[step.address]} užs.)"
+        print(
+            f"{step.index:>3}  {address + deliveries:32} "
+            f"{step.travel_minutes:>8} {step.unload_minutes:>11} "
+            f"{step.total_minutes:>8}"
+        )
 
 
 def _configure_output_encoding() -> None:
@@ -208,10 +259,8 @@ def _configure_output_encoding() -> None:
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
         if reconfigure is not None:
-            try:
+            with contextlib.suppress(ValueError, OSError):
                 reconfigure(encoding="utf-8", errors="replace")
-            except (ValueError, OSError):
-                pass
 
 
 def main(argv: list[str] | None = None) -> int:

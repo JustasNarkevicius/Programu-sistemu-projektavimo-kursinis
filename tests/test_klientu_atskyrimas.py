@@ -104,3 +104,27 @@ def test_neegzistuojantis_klientas_meta_duomenu_klaida():
     """Neegzistuojantis klientas nepraeina tyliai."""
     with pytest.raises(ClientDataError, match="nerastas"):
         ClientScopedRepository("client_c", DATA_ROOT)
+
+
+# --- Kliento identifikatorius: izoliacijos negalima apeiti per įvestį ----
+
+@pytest.mark.parametrize(
+    "client_id",
+    ["../data", "..", "client_a/../client_b", "", " client_a", "client a", "client.a"],
+)
+def test_netinkamas_kliento_id_atmetamas(client_id):
+    """Kliento identifikatorius tampa katalogo vardu, todėl jo forma tikrinama.
+
+    Be šios patikros ``--client ../..`` išeitų iš duomenų katalogo, t. y.
+    izoliaciją būtų galima apeiti per įvestį, o ne per logikos spragą.
+    """
+    with pytest.raises(ClientDataError):
+        ClientScopedRepository(client_id, DATA_ROOT)
+
+
+def test_leidziamas_kliento_id_su_brūkšniu_ir_pabraukimu():
+    """Raides, skaitmenys, ``_`` ir ``-`` yra leidžiami (katalogo vardas)."""
+    from kursinis.infrastructure.kliento_duomenys import CLIENT_ID_PATTERN
+
+    for valid in ("client_a", "client-b", "Klientas1", "a_1-b"):
+        assert CLIENT_ID_PATTERN.match(valid)

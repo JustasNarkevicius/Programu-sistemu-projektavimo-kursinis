@@ -8,6 +8,9 @@ authors = [
 ]
 requires-python = ">=3.14"
 dependencies = [
+    # pandas naudojamas Streamlit lentelėse – įvardytas tiesiogiai, o ne
+    # pasikliaujama tranzityvine priklausomybe per streamlit.
+    "pandas>=2.2",
     "streamlit>=1.67.0",
 ]
 
@@ -15,11 +18,27 @@ dependencies = [
 kursinis = "kursinis:main"
 
 [dependency-groups]
-dev = ["pytest>=8.3"]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.14",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+markers = [
+    "slow: laiko testai (našumo kriterijus) – jautrūs kompiuterio greičiui",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py314"
+
+[tool.ruff.lint]
+# Bazinės klaidos + importų tvarka + modernus Python + paprastinimai.
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4"]
+# Ilgos eilutės netikrinamos: lietuviški adresai ir pranešimai ilgi.
+ignore = ["E501"]
 
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14.0"]

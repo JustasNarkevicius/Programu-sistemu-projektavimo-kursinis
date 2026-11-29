@@ -22,7 +22,7 @@ from ..domain.errors import (
     MissingAddressError,
     UnknownAddressError,
 )
-from ..domain.models import DistanceMatrix, Order, Route
+from ..domain.models import DistanceMatrix, Order, Route, RouteStep
 from ..domain.optimizer import (
     WAREHOUSE_KEY,
     initial_route,
@@ -30,7 +30,9 @@ from ..domain.optimizer import (
     nearest_neighbor_route,
     random_initial_route,
     randomized_nearest_neighbor_route,
+    route_breakdown,
     route_minutes,
+    select_best_route,
     two_opt,
     validate_initial_route,
 )
@@ -75,14 +77,7 @@ class RoutingService:
         „Generuoti iš naujo“).
         """
         self._assert_client_scope(client_id, orders)
-        validated = self._validate_orders(orders)
-
-        addresses = self.delivery_addresses(validated)
-        deliveries_per_address = Counter(order.address for order in validated)
-
-        for address in addresses:
-            if not matrix.has(address):
-                raise UnknownAddressError(address)
+        addresses, deliveries_per_address = self._prepare_orders(orders, matrix)
 
         rng = random.Random(seed)
 
@@ -127,39 +122,20 @@ class RoutingService:
         deliveries_per_address: dict[str, int] | None = None,
         avoid_sequence: Sequence[str] | None = None,
     ) -> Route:
-        """Pasirenka geriausią kandidatą, bet ne ilgesnį už pradinį.
+        """Pasirenka geriausią kandidatą per domeno sprendimą.
 
-        Jei geriausias kandidatas ne trumpesnis už pradinę seką, grąžinama
-        pradinė seka su ``improved=False`` – heuristika negarantuoja
-        globalaus optimumo, todėl prastesnio rezultato priimti negalima.
+        Pati 2-oji verslo taisyklė realizuota vienoje vietoje –
+        :func:`~kursinis.domain.optimizer.select_best_route`; servisas tik
+        perduoda savo iškrovimo trukmę, kad taisyklė nebūtų dubliuojama.
         """
-        initial_minutes = route_minutes(
-            initial, matrix, self._unload_minutes, deliveries_per_address
+        return select_best_route(
+            initial=initial,
+            candidates=candidates,
+            matrix=matrix,
+            unload_minutes=self._unload_minutes,
+            deliveries_per_address=deliveries_per_address,
+            avoid_sequence=avoid_sequence,
         )
-        scored = sorted(
-            (
-                (
-                    route_minutes(
-                        sequence, matrix, self._unload_minutes, deliveries_per_address
-                    ),
-                    sequence,
-                )
-                for sequence in candidates
-            ),
-            key=lambda item: item[0],
-        )
-
-        if avoid_sequence is not None:
-            avoided = tuple(avoid_sequence)
-            different = [item for item in scored if item[1] != avoided]
-            if different:
-                scored = different
-
-        best_minutes, best = scored[0]
-        if best_minutes < initial_minutes:
-            return Route(sequence=best, total_minutes=best_minutes, improved=True)
-
-        return Route(sequence=initial, total_minutes=initial_minutes, improved=False)
 
     @staticmethod
     def restarts_for(addresses: int) -> int:
@@ -194,13 +170,7 @@ class RoutingService:
         if client_id is not None:
             self._assert_client_scope(client_id, orders)
 
-        validated = self._validate_orders(orders)
-        addresses = self.delivery_addresses(validated)
-        deliveries = Counter(order.address for order in validated)
-
-        for address in addresses:
-            if not matrix.has(address):
-                raise UnknownAddressError(address)
+        addresses, deliveries = self._prepare_orders(orders, matrix)
 
         chosen = validate_initial_route(tuple(sequence), addresses)
         baseline = initial_route(addresses)
@@ -252,6 +222,40 @@ class RoutingService:
         validated = self._validate_orders(orders)
         deliveries = Counter(order.address for order in validated)
         return route_minutes(sequence, matrix, self._unload_minutes, deliveries)
+
+    def breakdown(
+        self,
+        orders: Sequence[Order],
+        matrix: DistanceMatrix,
+        sequence: Sequence[str],
+    ) -> list[RouteStep]:
+        """Sekos suskaidymas: kelionė, iškrovimas ir kaupiamasis laikas.
+
+        Naudojama sąsajoje ir CLI, kad būtų matoma, iš ko susideda bendra
+        trukmė (įskaitant iškrovimą už kiekvieną vienodo adreso užsakymą).
+        """
+        validated = self._validate_orders(orders)
+        deliveries = Counter(order.address for order in validated)
+        return route_breakdown(
+            sequence, matrix, self._unload_minutes, deliveries
+        )
+
+    def _prepare_orders(
+        self,
+        orders: Sequence[Order],
+        matrix: DistanceMatrix,
+    ) -> tuple[list[str], Counter[str]]:
+        """Validuoja užsakymus ir grąžina adresus bei iškrovimų skaičių jiems.
+
+        Bendra ``optimize`` ir ``manual_route`` įžanga – kad adresų bei
+        matricos patikra nebūtų dubliuojama.
+        """
+        validated = self._validate_orders(orders)
+        addresses = self.delivery_addresses(validated)
+        for address in addresses:
+            if not matrix.has(address):
+                raise UnknownAddressError(address)
+        return addresses, Counter(order.address for order in validated)
 
     def _assert_client_scope(self, client_id: str, orders: Sequence[Order]) -> None:
         """Kito kliento duomenys atmetami logikos lygiu, o ne sąsajoje."""

@@ -53,6 +53,28 @@ class Route:
 
 
 @dataclass(frozen=True)
+class RouteStep:
+    """Viena maršruto atkarpa: kelionė iki stotelės, iškrovimas ir laikas iš viso.
+
+    ``travel_minutes`` – kelionė nuo ankstesnės stotelės, ``unload_minutes`` –
+    iškrovimas šioje stotelėje (už kiekvieną tame adrese esantį užsakymą),
+    ``total_minutes`` – kaupiamasis laikas nuo išvažiavimo iš sandėlio.
+    Paskutinė atkarpa grąžina į sandėlį, todėl ``total_minutes`` sutampa su
+    :func:`~kursinis.domain.optimizer.route_minutes` rezultatu.
+    """
+
+    index: int
+    address: str
+    travel_minutes: int
+    unload_minutes: int
+    total_minutes: int
+
+    @property
+    def is_warehouse(self) -> bool:
+        return self.address == WAREHOUSE_KEY
+
+
+@dataclass(frozen=True)
 class DistanceMatrix:
     """Kelionės laikų matrica minutėmis.
 
@@ -61,9 +83,15 @@ class DistanceMatrix:
     """
 
     _times: dict[tuple[str, str], int] = field(default_factory=dict)
+    #: Visi matricoje žinomi taškai – kad ``has()`` ir ``known_addresses()``
+    #: nekartotų paieškos per visas poras (matrica gali turėti tūkstančius porų).
+    _points: set[str] = field(default_factory=set)
 
     def __post_init__(self) -> None:
-        if self._times and WAREHOUSE_KEY not in self.known_addresses():
+        if self._times:
+            # Leidžiama matricą perduoti ir paruoštu žodynu, ne tik per ``add()``.
+            self._points.update(point for pair in self._times for point in pair)
+        if self._points and WAREHOUSE_KEY not in self._points:
             raise ValueError(
                 f"Matricoje turi būti sandėlio raktas '{WAREHOUSE_KEY}'."
             )
@@ -76,6 +104,8 @@ class DistanceMatrix:
             )
         self._times[(source, target)] = minutes
         self._times[(target, source)] = minutes
+        self._points.add(source)
+        self._points.add(target)
 
     def minutes(self, source: str, target: str) -> int:
         """Grąžina kelionės laiką; nežinomas adresas – klaida.
@@ -96,10 +126,10 @@ class DistanceMatrix:
 
     def known_addresses(self) -> set[str]:
         """Visi matricoje žinomi taškai (įskaitant sandėlį)."""
-        return {point for pair in self._times for point in pair} or {WAREHOUSE_KEY}
+        return set(self._points) or {WAREHOUSE_KEY}
 
     def has(self, address: str) -> bool:
-        return any(address in pair for pair in self._times)
+        return address in self._points
 
     def delivery_addresses(self) -> set[str]:
         """Pristatymo taškai be sandėlio."""

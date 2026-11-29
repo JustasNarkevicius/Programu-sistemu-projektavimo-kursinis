@@ -5,6 +5,8 @@ from __future__ import annotations
 import random
 import time
 
+import pytest
+
 from kursinis.application.marsruto_servisas import RoutingService
 from kursinis.domain.models import DistanceMatrix, Order
 
@@ -12,6 +14,7 @@ MAX_ADDRESSES = 500
 TIME_LIMIT_SECONDS = 5.0
 
 
+@pytest.mark.slow
 def test_500_adresu_marstrutas_apskaiciuojamas_per_5_sekundes():
     """Maksimalus 500 adresų maršrutas apskaičiuojamas greičiau nei per 5 s."""
     rng = random.Random(2026)

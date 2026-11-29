@@ -2,12 +2,14 @@
 
 Projektas: **Užsakymų pristatymų maršrutų optimizavimas**
 Pagrindas: `1 etapas.docx` (projektavimo dokumentas) + `II-uzduoties-reikalavimai.pdf`
-Stack'as: Python 3.14, `uv 0.13.10`, `pytest`, stdlib `csv` / `argparse`, `streamlit` (papildoma sąsaja)
+Stack'as: Python 3.14, `uv 0.13.10`, `pytest` + `ruff` (dev grupė), `pandas` + `streamlit` (papildoma sąsaja), stdlib `csv` / `argparse`
 
-> **Būsena 2026-11-28: planas įgyvendintas.** Šis failas likęs kaip
-> projektavimo istorija; žemiau esanti „0. Dabartinė būsena“ atspindi
-> pradinę padėtį *prieš* darbą. Faktinė būsena: 37 testai (`uv run pytest`
-> → 37 passed), CLI + Streamlit sąsaja, `src/main.py` paliktas kaip
+> **Būsena: planas įgyvendintas ir po peržiūros patobulintas.** Šis failas
+> likęs kaip projektavimo istorija; žemiau esanti „0. Dabartinė būsena“
+> atspindi pradinę padėtį *prieš* darbą. Faktinė būsena: 140 testų
+> (`uv run pytest` → 140 passed), CLI + Streamlit sąsaja, maršruto
+> suskaidymas (`--steps`, stotelių lentelė), maršrutų peržiūra sąsajoje,
+> `--initial-order csv` lyginimo bazei atkartoti, `src/main.py` paliktas kaip
 > alternatyvus įėjimas, pavyzdiniai duomenys 20 (client_a) ir 12 (client_b)
 > užsakymų. Aktuali dokumentacija – `README.md`.
 
@@ -21,7 +23,7 @@ Stack'as: Python 3.14, `uv 0.13.10`, `pytest`, stdlib `csv` / `argparse`, `strea
 | `src/kursinis/__init__.py` | `print("Hello from kursinis!")` | `main()` įėjimo taškas |
 | `pyproject.toml` | `dependencies = []` | `pytest` (dev grupė) + `streamlit` |
 | `README.md` | Tuščias (0 baitų) | pilna dokumentacija (reikalavimai, demo, pagrindimai) |
-| Testai | Nėra | 37 testai `tests/` kataloge |
+| Testai | Nėra | 140 testų `tests/` kataloge |
 | `[tool.pytest]` / paieškos keliai | Nesukonfigūruota | `testpaths = ["tests"]`, `pythonpath = ["src"]` |
 
 Išvada tuomet buvo: kurti nuo nulio — įgyvendinta.
@@ -43,7 +45,6 @@ Kursinis/
 │       └── orders.csv
 ├── src/kursinis/
 │   ├── __init__.py                    # main() įėjimo taškas
-│   ├── config.py                      # UNLOAD_MINUTES = 5, kelių konfigūracija
 │   ├── domain/                        # gryna logika, jokių I/O
 │   │   ├── __init__.py
 │   │   ├── models.py                  # Order, Stop, Route, DistanceMatrix, Warehouse
@@ -309,7 +310,7 @@ Komanda: `uv sync` → `uv run pytest`.
 | 5 | `infrastructure/*` | CSV + kliento kontekstas |
 | 6 | `data/client_a`, `data/client_b` | pavyzdiniai duomenys |
 | 7 | `cli/app.py` + `src/main.py` | CLI |
-| 8 | `tests/*` (11 testų) | žalias `pytest` — realiai 37 testai |
+| 8 | `tests/*` (11 testų) | žalias `pytest` — realiai 140 testų |
 | 9 | `README.md` | dokumentacija |
 | 10 | Rankinis patikrinimas: 80 → 60, klaida, `client_a` vs `client_b` | demo veikia |
 | 11 | `git commit` + `git push` į GitHub | commit'inti 5 commitai; **`git push` neatliktas** – remote nesukonfigūruotas |
@@ -334,7 +335,7 @@ Komanda: `uv sync` → `uv run pytest`.
 |---|---|---|
 | Pagrindinė funkcija | 1,50 | `domain/optimizer.py`, `application/marsruto_servisas.py`, `domain/errors.py` |
 | Kodo struktūra | 1,00 | `domain/` `application/` `infrastructure/` `cli/` `web/` |
-| Automatiniai testai | 0,50 | `tests/` (37 testai) |
+| Automatiniai testai | 0,50 | `tests/` (140 testų) |
 | Klientų atskyrimas | 0,50 | `infrastructure/kliento_duomenys.py`, `tests/test_klientu_atskyrimas.py` |
 | Paleidimas ir README | 0,50 | `README.md`, `pyproject.toml` |
 | **Iš viso** | **4,00** | |

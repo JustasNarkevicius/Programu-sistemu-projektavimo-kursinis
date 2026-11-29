@@ -17,6 +17,7 @@ adresų, svetimas užsakymas vis tiek nebus apdorotas.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from ..domain.errors import ClientDataError, CrossClientAccessError
@@ -28,11 +29,21 @@ from .csv_duomenys import (
     read_orders,
 )
 
+#: Leidžiama kliento identifikatoriaus forma. Tikrinama todėl, kad kliento
+#: identifikatorius tampa katalogo vardu: be patikros ``--client ../..``
+#: išeitų iš duomenų katalogo, t. y. izoliaciją būtų galima apeiti per įvestį.
+CLIENT_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+
 
 class ClientScopedRepository:
     """Prieiga prie vieno kliento užsakymų ir bendros kelionės laikų matricos."""
 
     def __init__(self, client_id: str, data_root: Path | str = "data") -> None:
+        if not CLIENT_ID_PATTERN.match(client_id or ""):
+            raise ClientDataError(
+                f"Netinkamas kliento identifikatorius '{client_id}': leidžiamos "
+                "tik raidės, skaitmenys, '_' ir '-'."
+            )
         self._client_id = client_id
         self._data_root = Path(data_root)
         self._client_dir = self._data_root / client_id

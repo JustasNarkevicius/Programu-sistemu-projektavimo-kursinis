@@ -3,7 +3,7 @@
 Realizuotas artimiausio kaimyno (nearest neighbour) algoritmas, kaip
 numatyta I etapo projektavimo dokumente. Heuristika negarantuoja
 globalaus optimumo, todėl rezultatas visada lyginamas su pradiniu
-maršrutu – žr. :func:`select_route`.
+maršrutu – žr. :func:`select_best_route`.
 
 Kad maršrutas būtų generuojamas **iš naujo kiekvieną kartą**, o ne visada
 tas pats, papildomai naudojama:
@@ -19,9 +19,49 @@ from __future__ import annotations
 
 import random
 from collections.abc import Iterable, Mapping, Sequence
+from itertools import pairwise
 
 from .errors import InvalidInitialRouteError
-from .models import WAREHOUSE_KEY, DistanceMatrix, Route
+from .models import WAREHOUSE_KEY, DistanceMatrix, Route, RouteStep
+
+
+def route_breakdown(
+    sequence: Iterable[str],
+    matrix: DistanceMatrix,
+    unload_minutes: int,
+    deliveries_per_address: Mapping[str, int] | None = None,
+) -> list[RouteStep]:
+    """Maršrutas atkarpa po atkarpos: kelionė, iškrovimas ir kaupiamasis laikas.
+
+    Kiekviena atkarpa rodo kelionę nuo ankstesnės stotelės, iškrovimą
+    pasiektoje stotelėje ir laiką nuo išvažiavimo iš sandėlio. Iškrovimas
+    skaičiuojamas už kiekvieną tame adrese esantį užsakymą
+    (``deliveries_per_address``), sandėliui – neskaičiuojamas. Paskutinė
+    atkarpa grąžina į sandėlį, todėl jos ``total_minutes`` yra bendra
+    maršruto trukmė (žr. :func:`route_minutes`).
+    """
+    stops = list(sequence)
+    if len(stops) < 2:
+        return []
+
+    steps: list[RouteStep] = []
+    total = 0
+    for index, (source, target) in enumerate(pairwise(stops), start=1):
+        travel = matrix.minutes(source, target)
+        unload = 0
+        if target != WAREHOUSE_KEY:
+            unload = unload_minutes * (deliveries_per_address or {}).get(target, 1)
+        total += travel + unload
+        steps.append(
+            RouteStep(
+                index=index,
+                address=target,
+                travel_minutes=travel,
+                unload_minutes=unload,
+                total_minutes=total,
+            )
+        )
+    return steps
 
 
 def route_minutes(
@@ -38,22 +78,10 @@ def route_minutes(
     iškrovimas skaičiuojamas už kiekvieną tame adrese esantį užsakymą
     (``deliveries_per_address``).
     """
-    stops = list(sequence)
-    if len(stops) < 2:
-        return 0
-
-    travel = sum(
-        matrix.minutes(source, target)
-        for source, target in zip(stops, stops[1:])
+    steps = route_breakdown(
+        sequence, matrix, unload_minutes, deliveries_per_address
     )
-
-    unload = 0
-    for address in stops:
-        if address == WAREHOUSE_KEY:
-            continue
-        unload += unload_minutes * (deliveries_per_address or {}).get(address, 1)
-
-    return travel + unload
+    return steps[-1].total_minutes if steps else 0
 
 
 def nearest_neighbor_route(
@@ -129,6 +157,61 @@ def _summarise(label: str, items: list[str], limit: int = 3) -> str:
     return f"{label} ({len(items)}): {shown} ir kiti"
 
 
+def select_best_route(
+    initial: tuple[str, ...],
+    candidates: Iterable[tuple[str, ...]],
+    matrix: DistanceMatrix,
+    unload_minutes: int,
+    deliveries_per_address: Mapping[str, int] | None = None,
+    avoid_sequence: Sequence[str] | None = None,
+) -> Route:
+    """Pasirenka pigiausią kandidatą pagal 2-ąją verslo taisyklę.
+
+    Tai **vienintelė** vieta, kurioje realizuota taisyklė „rezultatas neturi
+    būti ilgesnis už pradinį maršrutą“:
+
+    * geriausias kandidatas trumpesnis už pradinę seką → grąžinamas jis,
+      ``improved=True``;
+    * kandidatas ilgesnis **arba tokio pat ilgio** → grąžinama pradinė seka,
+      ``improved=False`` (heuristika negarantuoja globalaus optimumo, todėl
+      prastesnio ar lygiaverčio rezultato priimti negalima).
+
+    ``avoid_sequence`` leidžia prašyti kito sprendinio nei ankstesnis
+    (sąsajos mygtukas „Generuoti iš naujo“) – jis atmetamas, jei yra iš ko
+    rinktis.
+    """
+    initial_total = route_minutes(
+        initial, matrix, unload_minutes, deliveries_per_address
+    )
+    scored = sorted(
+        (
+            (
+                route_minutes(
+                    sequence, matrix, unload_minutes, deliveries_per_address
+                ),
+                sequence,
+            )
+            for sequence in candidates
+        ),
+        key=lambda item: item[0],
+    )
+
+    if avoid_sequence is not None:
+        avoided = tuple(avoid_sequence)
+        different = [item for item in scored if item[1] != avoided]
+        if different:
+            scored = different
+
+    if not scored:
+        return Route(sequence=initial, total_minutes=initial_total, improved=False)
+
+    best_minutes, best = scored[0]
+    if best_minutes < initial_total:
+        return Route(sequence=best, total_minutes=best_minutes, improved=True)
+
+    return Route(sequence=initial, total_minutes=initial_total, improved=False)
+
+
 def select_route(
     initial: tuple[str, ...],
     optimized: tuple[str, ...],
@@ -136,24 +219,14 @@ def select_route(
     unload_minutes: int,
     deliveries_per_address: Mapping[str, int] | None = None,
 ) -> Route:
-    """Pasirenka galutinį maršrutą pagal verslo taisyklę.
-
-    Jei artimiausio kaimyno rezultatas ilgesnis **arba tokio pat ilgio**
-    kaip pradinis, grąžinamas pradinis maršrutas su ``improved=False``:
-    heuristika negarantuoja globalaus optimumo, todėl prastesnio rezultato
-    priimti negalima.
-    """
-    initial_total = route_minutes(
-        initial, matrix, unload_minutes, deliveries_per_address
+    """Tas pats sprendimas vienam kandidatui (žr. :func:`select_best_route`)."""
+    return select_best_route(
+        initial,
+        [optimized],
+        matrix,
+        unload_minutes,
+        deliveries_per_address,
     )
-    optimized_total = route_minutes(
-        optimized, matrix, unload_minutes, deliveries_per_address
-    )
-
-    if optimized_total < initial_total:
-        return Route(sequence=optimized, total_minutes=optimized_total, improved=True)
-
-    return Route(sequence=initial, total_minutes=initial_total, improved=False)
 
 
 def random_initial_route(

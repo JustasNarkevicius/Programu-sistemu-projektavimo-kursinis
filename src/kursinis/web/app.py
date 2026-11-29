@@ -37,7 +37,13 @@ if str(SRC) not in sys.path:
 from kursinis.application.marsruto_servisas import RoutingService  # noqa: E402
 from kursinis.application.uzsakymu_generatorius import OrderGenerator  # noqa: E402
 from kursinis.domain.errors import RouteError  # noqa: E402
-from kursinis.domain.models import Order, Route, WAREHOUSE_KEY  # noqa: E402
+from kursinis.domain.models import (  # noqa: E402
+    WAREHOUSE_KEY,
+    DistanceMatrix,
+    Order,
+    Route,
+    RouteStep,
+)
 from kursinis.domain.optimizer import move_stop, random_initial_route  # noqa: E402
 from kursinis.infrastructure.kliento_duomenys import (  # noqa: E402
     ClientScopedRepository,
@@ -50,6 +56,10 @@ DATA_ROOT = Path(__file__).resolve().parents[3] / "data"
 RESULTS = "rezultatas"
 INITIAL_BASE = "pradinis_atsitiktinis"
 ORDERS = "uzsakymai"
+HISTORY = "istorija"
+
+#: Kiek paskutinių generavimų rodoma „Maršrutų peržiūroje“.
+HISTORY_LIMIT = 20
 
 
 @st.cache_data(show_spinner=False)
@@ -79,7 +89,7 @@ def library_size(data_root: str) -> int:
 
 
 @st.cache_data(show_spinner=False)
-def load_matrix(data_root: str, client_id: str):
+def load_matrix(data_root: str, client_id: str) -> DistanceMatrix:
     """Bendra kelionės laikų matrica (nuskaitoma vieną kartą)."""
     return ClientScopedRepository(client_id, data_root).load_matrix()
 
@@ -88,18 +98,67 @@ def format_route(sequence: tuple[str, ...]) -> str:
     return " -> ".join(sequence)
 
 
-def route_stop_rows(sequence: tuple[str, ...]) -> list[dict[str, object]]:
-    """Stotelių lentelė; sandėlis žymimas atskirai."""
+def route_stop_rows(
+    sequence: tuple[str, ...],
+    steps: list[RouteStep] | None = None,
+    orders: list[Order] | None = None,
+) -> list[dict[str, object]]:
+    """Stotelių lentelė; sandėlis žymimas atskirai.
+
+    Perdavus ``steps`` (maršruto suskaidymą), pridedami kelionės, iškrovimo
+    ir kaupiamojo laiko stulpeliai – taip matoma, iš ko susideda bendra
+    trukmė, įskaitant iškrovimą už kiekvieną to paties adreso užsakymą.
+    """
+    per_address: dict[str, int] = {}
+    for order in orders or []:
+        per_address[order.address] = per_address.get(order.address, 0) + 1
+    step_of = {step.index: step for step in steps or []}
+
     rows: list[dict[str, object]] = []
     for index, stop in enumerate(sequence):
-        rows.append(
-            {
-                "Nr.": index + 1,
-                "Taškas": stop,
-                "Tipas": "Sandėlis" if stop == WAREHOUSE_KEY else "Pristatymas",
-            }
-        )
+        is_warehouse = stop == WAREHOUSE_KEY
+        row: dict[str, object] = {
+            "Nr.": index + 1,
+            "Taškas": stop,
+            "Tipas": "Sandėlis" if is_warehouse else "Pristatymas",
+        }
+        step = step_of.get(index) if index > 0 else None
+        if steps is not None:
+            row["Užsakymai"] = 0 if is_warehouse else per_address.get(stop, 0)
+            row["Kelionė (min)"] = step.travel_minutes if step else 0
+            row["Iškrovimas (min)"] = step.unload_minutes if step else 0
+            row["Iš viso (min)"] = step.total_minutes if step else 0
+        rows.append(row)
     return rows
+
+
+def history_row(number: int, result: dict[str, object]) -> dict[str, object]:
+    """Vienas „Maršrutų peržiūra“ sąrašo įrašas iš generavimo rezultato."""
+    initial_minutes = int(result["initial_minutes"])  # type: ignore[arg-type]
+    algorithm_minutes = int(result["algorithm_minutes"])  # type: ignore[arg-type]
+    return {
+        "Nr.": number,
+        "Sėkla": result["seed"],
+        "Užsakymų": result["orders"],
+        "Pradinis (min)": initial_minutes,
+        "Optimizuotas (min)": algorithm_minutes,
+        "Sutaupyta (min)": initial_minutes - algorithm_minutes,
+        "Pagerintas": "taip" if result["improved"] else "ne",
+    }
+
+
+def remember_route(
+    history: list[dict[str, object]],
+    result: dict[str, object],
+) -> list[dict[str, object]]:
+    """Grąžina atnaujintą maršrutų peržiūros sąrašą (naujausias viršuje).
+
+    Numeracija tęsiama, o ne perskaičiuojama, todėl iš sąrašo iškritus
+    seniems įrašams generavimų numeriai nesusidvejina.
+    """
+    number = max((int(row["Nr."]) for row in history), default=0) + 1
+    updated = [history_row(number, result), *history]
+    return updated[:HISTORY_LIMIT]
 
 
 def order_rows(orders: list[Order]) -> list[dict[str, object]]:
@@ -159,7 +218,7 @@ def generate_route(
     service: RoutingService,
     client_id: str,
     orders: list[Order],
-    matrix: object,
+    matrix: DistanceMatrix,
     initial_sequence: tuple[str, ...],
     avoid_sequence: tuple[str, ...] | None = None,
 ) -> dict[str, object]:
@@ -175,6 +234,8 @@ def generate_route(
     )
     return {
         "seed": seed,
+        "client_id": client_id,
+        "orders": len(orders),
         "initial_sequence": tuple(initial_sequence),
         "initial_minutes": service.route_minutes(orders, matrix, initial_sequence),
         "algorithm_sequence": route.sequence,
@@ -298,21 +359,23 @@ def main() -> None:
         state["uzsakymu_klientas"] = client_id
         state[ORDERS] = ClientScopedRepository(client_id, DATA_ROOT).load_orders()
         state["uzsakymu_sekla"] = None
+        state[HISTORY] = []
 
     if generate_orders:
         generator = OrderGenerator(OrderLibrary(DATA_ROOT))
         previous = {order.order_id for order in state.get(ORDERS, [])}
         try:
-            for _ in range(5):
-                seed = random.randrange(1, 1_000_000)
-                generated = generator.generate(client_id, int(order_count), seed=seed)
-                if {order.order_id for order in generated.orders} != previous:
-                    break
+            generated = generator.generate_new(
+                client_id,
+                int(order_count),
+                previous,
+                seed=random.randrange(1, 1_000_000),
+            )
         except RouteError as error:
             st.error(f"Klaida: {error}")
         else:
             state[ORDERS] = generated.orders
-            state["uzsakymu_sekla"] = seed
+            state["uzsakymu_sekla"] = generated.seed
 
     if sample_orders:
         state[ORDERS] = ClientScopedRepository(client_id, DATA_ROOT).load_orders()
@@ -411,9 +474,11 @@ def main() -> None:
     result = state.get(RESULTS)
     primary_column, regenerate_column = st.columns(2)
     if primary_column.button("Optimizuoti maršrutą", type="primary", key="generuoti"):
-        state[RESULTS] = generate_route(
+        generated_route = generate_route(
             service, client_id, orders, matrix, initial_sequence
         )
+        state[RESULTS] = generated_route
+        state[HISTORY] = remember_route(list(state.get(HISTORY) or []), generated_route)
         state["galutinis_redaguotas"] = None
         state["galutinis_versija"] = int(state.get("galutinis_versija", 0)) + 1
         st.rerun()
@@ -425,7 +490,7 @@ def main() -> None:
         state["galutinis_redaguotas"] = None
         state["galutinis_versija"] = int(state.get("galutinis_versija", 0)) + 1
         base = tuple(state[INITIAL_BASE])
-        state[RESULTS] = generate_route(
+        generated_route = generate_route(
             service,
             client_id,
             orders,
@@ -433,6 +498,8 @@ def main() -> None:
             base,
             avoid_sequence=tuple(result["algorithm_sequence"]),
         )
+        state[RESULTS] = generated_route
+        state[HISTORY] = remember_route(list(state.get(HISTORY) or []), generated_route)
         st.rerun()
 
     # --- Rezultatas -------------------------------------------------------
@@ -542,7 +609,7 @@ def main() -> None:
 
     if final_minutes == algorithm_minutes:
         st.caption(
-            "Galutinis maršrutas nekeistas – jis sutampa su algoritmo maršrutu, "
+            "Galutinis maršrutas nekeistas – jis sutampa su algoritmo maršrutu."
         )
 
     notice = manual_edit_notice(
@@ -555,12 +622,26 @@ def main() -> None:
     st.code(format_route(final_sequence), language=None)
 
     if show_details:
-        st.markdown("**Stotelės**")
+        st.markdown("**Stotelės (kelionė + iškrovimas = kaupiamasis laikas)**")
         st.dataframe(
-            route_stop_rows(final_sequence),
+            route_stop_rows(
+                final_sequence,
+                service.breakdown(orders, matrix, final_sequence),
+                orders,
+            ),
             width="stretch",
             hide_index=True,
         )
+
+    # --- Maršrutų peržiūra: paskutiniai generavimai ------------------------
+    history = list(state.get(HISTORY) or [])
+    if history:
+        st.subheader("Maršrutų peržiūra")
+        st.caption(
+            f"Paskutiniai {len(history)} generavimai (naujausias viršuje). "
+            "Kiekvieną maršrutą galima atkartoti įvedus jo sėklą."
+        )
+        st.dataframe(history, width="stretch", hide_index=True)
 
 
 if __name__ == "__main__":
