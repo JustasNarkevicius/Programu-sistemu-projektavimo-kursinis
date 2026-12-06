@@ -1,0 +1,84 @@
+name: kursinis
+
+# Viena komanda: `docker compose up --build`
+#
+# 1. `seed` – vienkartinis konteineris, kuris iš data/*.csv įkelia klientus,
+#    naudotojus ir užsakymus į SQLite (idempotentiška, todėl saugu kartoti).
+# 2. `api` – FastAPI serveris, paleidžiamas tik sėkmingai užpildžius bazę.
+# 3. `web` – Streamlit sąsaja, kuri dirba per `api` (ne su failais).
+
+services:
+  seed:
+    build: .
+    command: ["python", "tools/seed_db.py"]
+    environment:
+      KURSINIS_DB: /db/kursinis.db
+      KURSINIS_DATA: /app/data
+      KURSINIS_DEMO_PASSWORD: ${KURSINIS_DEMO_PASSWORD:-slaptazodis123}
+    volumes:
+      - kursinis-db:/db
+    restart: "no"
+
+  api:
+    build: .
+    command:
+      - uvicorn
+      - kursinis.api.app:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+    environment:
+      KURSINIS_DB: /db/kursinis.db
+      KURSINIS_DATA: /app/data
+      KURSINIS_JWT_SECRET: ${KURSINIS_JWT_SECRET:?Nustatykite KURSINIS_JWT_SECRET faile .env (žr. .env.example)}
+      KURSINIS_TOKEN_TTL: ${KURSINIS_TOKEN_TTL:-3600}
+      KURSINIS_DEMO_PASSWORD: ${KURSINIS_DEMO_PASSWORD:-slaptazodis123}
+      KURSINIS_HOST: 0.0.0.0
+      KURSINIS_PORT: "8000"
+    ports:
+      - "${KURSINIS_API_PORT:-8000}:8000"
+    volumes:
+      - kursinis-db:/db
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import sys, urllib.request
+          try:
+              with urllib.request.urlopen("http://127.0.0.1:8000/health", timeout=3) as r:
+                  sys.exit(0 if r.status == 200 else 1)
+          except Exception:
+              sys.exit(1)
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  web:
+    build: .
+    command:
+      - streamlit
+      - run
+      - src/kursinis/web/app.py
+      - --server.address
+      - 0.0.0.0
+      - --server.port
+      - "8501"
+      - --server.headless
+      - "true"
+    environment:
+      KURSINIS_API_URL: http://api:8000
+    ports:
+      - "${KURSINIS_WEB_PORT:-8501}:8501"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  kursinis-db:

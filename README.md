@@ -2,7 +2,9 @@
 
 Kursinio darbo (Programų sistemų projektavimas) II etapo prototipas: sistema
 iš nepriskirtų užsakymų ir kelionės laikų matricos sugeneruoja optimaliausią
-pristatymo maršrutą, kuris prasideda ir pasibaigia sandėlyje.
+pristatymo maršrutą, kuris prasideda ir pasibaigia sandėlyje. III etape tie
+patys moduliai prieinami per daugiaklientį (multi-tenant) HTTP API su
+prisijungimu, rolėmis ir SQLite duomenų baze.
 
 Pagrindinis modulis – **maršruto generavimas** artimiausio kaimyno (nearest
 neighbour) algoritmu su keliais atsitiktiniais paleidimais ir 2-opt
@@ -21,6 +23,17 @@ Maršrutą galima matyti ir atkarpa po atkarpos: `--steps` (CLI) ir stotelių
 lentelė (sąsaja) rodo kelionę iki stotelės, iškrovimą joje ir kaupiamąjį
 laiką, todėl matoma, iš ko susideda bendra trukmė.
 
+**III etapas (serverinė dalis).** Tie patys domeno moduliai pasiekiami per
+HTTP API (`src/kursinis/api/`): prisijungimas su prieigos žetonu, rolės
+(`dispatcher` / `courier`), klientų izoliacija serveryje, kliento nustatymai
+duomenų bazėje ir maršrutų istorija SQLite. Duomenys į bazę įkeliami iš tų
+pačių `data/*.csv` failų, todėl CLI, Streamlit ir API rodo tuos pačius
+skaičius – žr. [API](#api-iii-etapas).
+
+**III etapo dokumentai:**
+
+* [Našumo matavimo ataskaita](docs/nasumas.md) – sugeneruota komanda
+  `uv run python tools/bench.py --api --save docs/nasumas.md`.
 ---
 
 ## Reikalavimai
@@ -30,11 +43,15 @@ laiką, todėl matoma, iš ko susideda bendra trukmė.
 | Python | 3.14 (žr. `.python-version`) |
 | uv | 0.13.10 |
 | pandas | ≥ 2.2 (įdiegiama automatiškai `uv sync` metu) |
+| fastapi + uvicorn | ≥ 0.115 / ≥ 0.32 (API serveris) |
+| pyjwt | ≥ 2.9 (prieigos žetonai) |
+| httpx | ≥ 0.29 (dev grupė, API testams) |
 | pytest | ≥ 8.3 (dev grupė, įdiegiama `uv sync` metu) |
 | ruff | ≥ 0.14 (dev grupė, tik kodo patikrai) |
 
 Išorinių paslaugų ar API raktų nereikia – sistema veikia visiškai vietoje ir
-nesinaudoja AI.
+nesinaudoja AI. III etape duomenų bazė yra SQLite failas (`data/kursinis.db`),
+todėl papildomo serverio diegti nereikia.
 
 ---
 
@@ -118,18 +135,33 @@ viso 65 min.
 
 ## Grafinė sąsaja (Streamlit)
 
+Sąsaja dirba **per API**, todėl pirmiausia paleiskite serverį:
+
 ```bash
-uv run streamlit run src/kursinis/web/app.py
+uv run python tools/seed_db.py     # vieną kartą: duomenų bazė
+uv run kursinis-api                # API: http://127.0.0.1:8000
 ```
 
-Atidaroma `http://localhost:8501`. Sąsajoje:
+Po to kitame terminale:
 
-Eiga: **užsakymai → pradinis maršrutas → generavimas → galutinė seka**.
+```bash
+uv run streamlit run src/kursinis/web/app.py
+# jei API ne localhost:8000:
+KURSINIS_API_URL=http://127.0.0.1:8000 uv run streamlit run src/kursinis/web/app.py
+```
+
+Atidaroma `http://localhost:8501`. Prisijungiama API naudotoju (žr.
+[Demonstraciniai naudotojai](#demonstraciniai-naudotojai)) – klientas ir rolė
+ateina iš serverio, sąsajoje kliento pasirinkti nebegalima.
+
+Eiga: **prisijungimas → užsakymai → pradinis maršrutas → generavimas →
+galutinė seka**.
 
 | Elementas | Veiksmas |
 |---|---|
-| Šoninis meniu → **Klientas** | pasirenkamas `client_a` arba `client_b` |
-| **Iškrovimo trukmė** | keičiama min / užsakymas (numatyta 5) |
+| **Prisijungimas** | el. paštas + slaptažodis; žetonas laikomas `st.session_state` |
+| **Rolė** | abi rolės generuoja ir koreguoja maršrutus; `dispatcher` papildomai keičia kliento nustatymus ir užsakymų imtį |
+| **Iškrovimo trukmė** | keičiama min / užsakymas ir išsaugoma serveryje (`PUT /clients/me`) |
 | **Užsakymų skaičius generavimui** | kiek užsakymų imti iš bibliotekos (numatyta 12) |
 | **Generuoti naujus užsakymus** | kiekvienas paspaudimas duoda **naują atsitiktinę imtį** iš bibliotekos |
 | **Pavyzdiniai užsakymai (CSV)** | grąžina pradinius kliento užsakymus |
@@ -165,8 +197,191 @@ matricoje arba užsakymuose – sąsaja parodys raudoną `Klaida: ...` pranešim
 maršruto negeneruos.
 
 Sąsaja turi `src/` `sys.path` atsarginį variantą, todėl veikia ir be
-`uv sync` įdiegto paketo. Verslo logikos joje nėra – ji kviečia
-`RoutingService` ir `ClientScopedRepository`, kaip ir CLI.
+`uv sync` įdiegto paketo. Verslo logikos joje nėra: `web/app.py` tik rodo
+duomenis, o visus skaičiavimus atlieka API (`web/api_client.py` –
+plonas HTTP klientas). Todėl „Pradinis maršrutas“ ir „Skirtumas nuo
+algoritmo“ gaunami kviečiant `POST /routes/evaluate`, o generavimas –
+`POST /routes`.
+
+**Kodėl evaluate?** Sąsajai reikia laiko *prieš* generuojant ir po rankinio
+redagavimo, bet toks įvertinimas neturi tapti maršrutų istorijos įrašu. Todėl
+`POST /routes/evaluate` tik apskaičiuoja trukmę ir suskaidymą, o įrašymas
+vyksta tik `POST /routes` arba `PATCH /routes/{id}` (mygtukas „Išsaugoti
+koregavimą serveryje“).
+
+---
+
+## API (III etapas)
+
+Serverinė dalis yra FastAPI aplikacija (`src/kursinis/api/`). Ji atlieka tą
+patį maršruto generavimą kaip CLI ir Streamlit, bet:
+
+* reikalauja prisijungimo (JWT prieigos žetonas),
+* klientą nustato **tik iš žetono** – naudotojas negali pasirinkti svetimo
+  kliento,
+* tikrina rolę kiekviename veiksme,
+* laiko duomenis SQLite bazėje, o ne procese.
+
+### Duomenų bazės paruošimas
+
+```bash
+uv run python tools/seed_db.py           # sukurti / papildyti data/kursinis.db
+uv run python tools/seed_db.py --reset   # ištrinti ir įkelti iš naujo
+uv run python tools/seed_db.py --check   # tik patikrinti (nieko nerašyti)
+```
+
+Bazę sudaro keturios lentelės: `clients` (įskaitant kliento nustatymus),
+`users` (slaptažodžio maiša + rolė), `orders` (kliento užsakymai su įvedimo
+tvarka) ir `routes` (sugeneruotų maršrutų istorija). Užsakymai įkeliami iš tų
+pačių `data/client_*/orders.csv` failų, kelionės laikų matrica lieka bendru
+`data/travel_times.csv` failu.
+
+### Paleidimas
+
+```bash
+uv run kursinis-api
+# arba
+uv run uvicorn kursinis.api.app:app --port 8000
+```
+
+Atidaroma `http://127.0.0.1:8000`, sąveikus API aprašas –
+`http://127.0.0.1:8000/docs`.
+
+### Demonstraciniai naudotojai
+
+| El. paštas | Klientas | Rolė |
+|---|---|---|
+| `dispatcher@client_a.lt` | `client_a` | `dispatcher` (generuoja ir redaguoja maršrutus, keičia kliento nustatymus, generuoja užsakymus) |
+| `kurjeris@client_a.lt` | `client_a` | `courier` (pats generuoja ir koreguoja savo maršrutus; kliento nustatymų keisti negali) |
+| `dispatcher@client_b.lt` | `client_b` | `dispatcher` |
+| `kurjeris@client_b.lt` | `client_b` | `courier` |
+
+Slaptažodis visiems – `slaptazodis123` (`KURSINIS_DEMO_PASSWORD`). Jis
+maišomas `pbkdf2_sha256` su druska (`infrastructure/slaptazodziai.py`), todėl
+bazėje slaptažodžio teksto nėra.
+
+### Užklausų pavyzdžiai
+
+```bash
+TOKEN=$(curl -s -X POST http://127.0.0.1:8000/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"dispatcher@client_a.lt","password":"slaptazodis123"}' \
+  | sed 's/.*"access_token":"\([^"]*\)".*/\1/')
+
+curl -s http://127.0.0.1:8000/orders -H "Authorization: Bearer $TOKEN"
+curl -s -X POST http://127.0.0.1:8000/routes -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d '{"seed":0}'
+```
+
+### Endpointai
+
+| Metodas | Kelias | Rolė | Ką daro |
+|---|---|---|---|
+| `POST` | `/auth/login` | – | prisijungia, grąžina žetoną ir naudotojo klientą bei rolę |
+| `GET` | `/auth/me` | bet kuri | kas aš pagal žetoną |
+| `GET` | `/orders` | bet kuri | savo kliento užsakymai |
+| `POST` | `/orders/generate` | `dispatcher` | nauja atsitiktinė imtis iš bibliotekos |
+| `GET` | `/clients/me` | bet kuri | savo kliento nustatymai |
+| `PUT` | `/clients/me` | `dispatcher` | iškrovimo trukmė, numatytas užsakymų skaičius |
+| `POST` | `/routes` | `dispatcher`, `courier` | generuoja ir įrašo maršrutą |
+| `GET` | `/routes` | bet kuri | paskutinių 20 maršrutų istorija |
+| `GET` | `/routes/{id}` | bet kuri | vienas maršrutas su suskaidymu |
+| `PATCH` | `/routes/{id}` | `dispatcher`, `courier` | rankinis maršruto koregavimas |
+| `GET` | `/health` | – | ar serveris ir bazė pasiekiami |
+
+`initial_sequence` ir `PATCH` `sequence` priima ir `A, B, C`, ir pilną
+`S, A, B, C, S` formą (pastaroji yra tokia, kokią grąžina `GET /routes`),
+todėl gautą maršrutą galima siųsti atgal nepakeistą.
+
+### Kur tikrinamos teisės
+
+| Patikra | Vieta |
+|---|---|
+| žetono galiojimas ir parašas | `api/deps.py: get_current_user` + `api/security.py` |
+| `client_id` **tik** iš žetono | `api/deps.py: get_store` (iš užklausos kūno/kelio neimamas) |
+| svetimo kliento duomenų atmetimas | `infrastructure/sqlite_repozitorija.py` – kiekviena SQL užklausa turi `client_id = ?` |
+| rolė | `api/deps.py: require_role` (`dispatcher` / `courier`) |
+| klaidų kodai | `api/errors.py` (`RouteNotFoundError` → 404, `CrossClientAccessError` / `PermissionDeniedError` → 403, `UnknownAddressError` → 400) |
+
+Svetimo maršruto identifikatorius grąžina **404**, o ne 403: taip
+nepasakoma, ar toks įrašas egzistuoja (`tests/test_api_izoliacija.py`).
+
+### Kodėl užklausą gali aptarnauti kitas procesas
+
+Serveryje nėra jokios sesijos atmintyje: žetonas pasirašytas
+(`HS256`), o visi duomenys – užsakymai, nustatymai, maršrutai – yra SQLite
+bazėje. Todėl žetonas, gautas vieno proceso, priimamas kito. Tai patikrinta
+paleidus du procesus (`--port 8011` ir `--port 8012`): `GET /orders` antrame
+procese su pirmame gautu žetonu grąžina `200` ir tuos pačius duomenis.
+
+### Konfigūracija iš aplinkos
+
+| Kintamasis | Numatytasis | Paskirtis |
+|---|---|---|
+| `KURSINIS_DB` | `data/kursinis.db` | SQLite failas |
+| `KURSINIS_DATA` | `data` | CSV katalogas (matrica, biblioteka) |
+| `KURSINIS_JWT_SECRET` | `dev-secret-…` | žetonų raktas; keisti produkcijoje |
+| `KURSINIS_TOKEN_TTL` | `3600` | žetono galiojimas sekundėmis |
+| `KURSINIS_DEMO_PASSWORD` | `slaptazodis123` | slaptažodis, įrašomas `seed_db.py` metu |
+| `KURSINIS_HOST` / `KURSINIS_PORT` | `127.0.0.1` / `8000` | kur klausosi serveris |
+
+Jei naudojamas numatytasis žetonų raktas, serveris paleidžiant įspėja
+(`Naudojamas numatytasis JWT raktas`).
+
+---
+
+## Paleidimas konteineriuose (Docker)
+
+Konteineriai naudoja tą patį image: `api` (uvicorn) ir `web` (streamlit), o
+bazė sukuriama atskiru vienkartiniu `seed` konteineriu.
+
+**Paruošimas (vieną kartą):**
+
+```bash
+cp .env.example .env      # ir pakeiskite KURSINIS_JWT_SECRET
+```
+
+**Paleidimas (viena komanda):**
+
+```bash
+docker compose up --build
+```
+
+| Paslauga | Adresas | Pastaba |
+|---|---|---|
+| `api` | http://localhost:8000 (dokumentacija `/docs`) | laukia, kol `seed` baigs darbą |
+| `web` | http://localhost:8501 | dirba per `http://api:8000` |
+| `seed` | – | vienkartinis, įkelia `data/*.csv` į SQLite tomą |
+
+**Kaip konteineriai gauna konfigūraciją.** `docker-compose.yml` perduoda
+kintamuosius per `environment`, o reikšmės imamos iš `.env` failo (Compose jį
+skaito automatiškai). Kodas juos skaito `AppSettings.from_env()`
+(`src/kursinis/api/settings.py`), todėl tas pats image veikia ir su kitais
+duomenimis:
+
+| Kintamasis | Kur naudojamas |
+|---|---|
+| `KURSINIS_JWT_SECRET` | API – žetonų pasirašymas (privalomas, `:?` sustabdys paleidimą be jo) |
+| `KURSINIS_DEMO_PASSWORD` | `seed_db.py` – demo naudotojų slaptažodis |
+| `KURSINIS_TOKEN_TTL` | API – žetono galiojimas |
+| `KURSINIS_DB` | abu – SQLite failo kelias (`/db/kursinis.db`, tomas `kursinis-db`) |
+| `KURSINIS_DATA` | abu – CSV katalogas (`/app/data`, įdėtas į image) |
+| `KURSINIS_API_URL` | `web` – kur ieškoti API (`http://api:8000`) |
+| `KURSINIS_API_PORT` / `KURSINIS_WEB_PORT` | portai, publikuojami į hostą |
+
+**Duomenų bazė.** Ji laikoma tome `kursinis-db`, o ne image'e, todėl
+konteinerį perkūrus duomenys lieka. Kad CSV failai nebūtų užgožti, tomas
+montuojamas į `/db`, o ne į `/data`. Perkurti iš naujo:
+
+```bash
+docker compose run --rm seed python tools/seed_db.py --reset
+docker compose down -v          # ištrina ir tomą
+```
+
+**Kodėl seed yra atskiras konteineris?** Kad `api` nepradėtų darbo su tuščia
+baze: `depends_on: seed: condition: service_completed_successfully` užtikrina
+tvarką, o `web` laukia `api` `healthcheck` (`/health`). `seed_db.py` yra
+idempotentiškas, todėl `docker compose up` galima kartoti.
 
 ---
 
@@ -177,7 +392,7 @@ uv run pytest                 # visi testai
 uv run pytest -m "not slow"   # be našumo (laiko) testo
 ```
 
-Laukiama: `39 passed`.
+Laukiama: `87 passed`.
 
 Kodo patikra (ne privaloma paleidimui):
 
@@ -185,7 +400,14 @@ Kodo patikra (ne privaloma paleidimui):
 uv run ruff check .
 ```
 
-Testai sąmoningai laikomi kiekvienai taisyklei po vieną: kiekviena jų tikrina
+Našumo matavimas (pakartojama, rezultatas – [docs/nasumas.md](docs/nasumas.md)):
+
+```bash
+uv run python tools/bench.py --api --save docs/nasumas.md
+```
+
+Testai sąmoningai laikomi kiekvienai taisyklei po vieną (pirmi 39 – II etapo,
+likusieji – III etapo API ir sąsaja): kiekviena jų tikrina
 konkrečius rezultatus (tikslius skaičius ir sekas), o ne tik tai, kad klaida
 neiškelta. Sąsajos smulkmenos, kurias dengia tie patys domeno testai, atskirai
 netestuojamos.
@@ -201,6 +423,15 @@ netestuojamos.
 | `tests/test_redagavimas.py` | 3 | maršruto redagavimas: `move_stop`, `manual_route` vertinimas ir prastesnio rankinio maršruto žymėjimas |
 | `tests/test_uzsakymu_generavimas.py` | 5 | bibliotekos adresai matricoje, prašytas užsakymų skaičius, `generate_new` niekada nekartoja ankstesnės imties |
 | `tests/test_web_sasaja.py` | 3 | Streamlit pagalbinės funkcijos: maršruto formatas, stotelių lentelė su suskaidymu, maršrutų peržiūros žurnalas |
+| `tests/test_web_apptest.py` | 2 | sąsaja paleidžiama realiame Streamlit runtime (`AppTest`): be klaidų rodo prisijungimo formą, be prisijungimo duomenų nerodo |
+| `tests/test_web_api_klientas.py` | 5 | HTTP klientas: visas sąsajos kelias (prisijungimas → užsakymai → generavimas → įvertinimas → koregavimas), 401/403/404 klaidų vertimas, nepasiekiamas serveris |
+| `tests/test_api_konfiguracija.py` | 3 | `AppSettings.from_env()`: numatytosios reikšmės ir `KURSINIS_*` kintamieji (tai, ką perduoda `docker-compose.yml`), DB kelias atskirtas nuo CSV katalogo |
+| `tests/test_api_ivertinimas.py` | 5 | `POST /routes/evaluate` grąžina laikus ir neįrašo istorijos, atmeta neteisingą seką, veikia `courier`; `POST /orders/sample` atkuria CSV imtį (403 be teisės) |
+| `tests/test_api_prisijungimas.py` | 8 | žetonas ir naudotojo klientas/rolė, neteisingas slaptažodis (401), užklausa be žetono, svetimu raktu pasirašytas žetonas, `/auth/me`, `/health` |
+| `tests/test_api_izoliacija.py` | 6 | A klientas negali perskaityti B maršruto (404), negali jo pakeisti, užsakymai ir istorija atskirti, `client_id` užklausos parametre ignoruojamas, nustatymai atskiri |
+| `tests/test_api_roles.py` | 6 | `courier` generuoja ir koreguoja savo maršrutą (201/200), bet nekeičia kliento nustatymų ir negeneruoja užsakymų (403); `dispatcher` gali viską |
+| `tests/test_api_kliento_nustatymai.py` | 4 | nustatymai išsisaugo, iškrovimo trukmė keičia **tik** to kliento rezultatą (+5 min × užsakymų skaičius), užsakymų skaičius imamas iš nustatymų, neigiama reikšmė atmetama (422) |
+| `tests/test_api_marsrutai.py` | 9 | maršrutas prasideda ir baigiasi `S`, suskaidymas sutampa su bendra trukme, jau optimalus maršrutas nepagerinamas, rankinis redagavimas, istorija naujausia pirmiau, klaidų kodai (400/404) |
 
 **Klientų izoliacijos testas** (`test_servisas_atmeta_kito_kliento_uzsakyma`)
 parodo, kad `client_b` užsakymo optimizuoti `client_a` kontekste neįmanoma –
@@ -390,7 +621,9 @@ Kad dokumentacija liktų įskaitoma, maršruto eilutės čia sutrumpintos `...`.
 CLI realiai atspausdina visą seką vienoje eilutėje, o lietuviški simboliai
 (ą, č, ę, ė, į, š, ų, ū, ž) išvedami UTF-8 koduote.
 
-Tas pats per Streamlit: `uv run streamlit run src/kursinis/web/app.py`.
+Tas pats per Streamlit (pirmiausia `uv run kursinis-api`):
+`uv run streamlit run src/kursinis/web/app.py`, prisijungus
+`dispatcher@client_a.lt` / `slaptazodis123`.
 
 **1a. Atsitiktiniai užsakymai iš bibliotekos (generavimas prieš
 optimizavimą, galima kviesti kiek nori kartų):**
@@ -462,16 +695,37 @@ src/kursinis/
 │                      # route_minutes / route_breakdown, move_stop
 ├── application/
 │   ├── marsruto_servisas.py     # taisyklės, generavimas, rankinis redagavimas
-│   └── uzsakymu_generatorius.py # atsitiktiniai užsakymai (generate, generate_new)
+│   ├── uzsakymu_generatorius.py # atsitiktiniai užsakymai (generate, generate_new)
+│   └── planavimo_servisas.py    # III etapo naudojimo atvejai (API fasadas):
+│                                # nustatymai → servisas, maršruto įrašymas
 ├── infrastructure/
 │   ├── csv_duomenys.py          # CSV nuskaitymas
 │   ├── kliento_duomenys.py      # kliento kontekstas (multitenancy) + matrica
-│   └── uzsakymu_biblioteka.py   # bendra biblioteka ir atsitiktinė imtis
+│   ├── uzsakymu_biblioteka.py   # bendra biblioteka ir atsitiktinė imtis
+│   ├── duomenu_baze.py          # SQLite schema, priėjimas, užpildymas iš CSV
+│   ├── sqlite_repozitorija.py   # SqliteClientStore / SqliteUserRepository
+│   └── slaptazodziai.py         # pbkdf2_sha256 maiša ir patikra
+├── api/               # III etapas: HTTP serveris
+│   ├── app.py         # create_app(), /health, paleidimas
+│   ├── deps.py        # žetonas → naudotojas → kliento saugykla → servisas
+│   ├── security.py    # JWT kūrimas ir tikrinimas
+│   ├── errors.py      # domeno klaidų → HTTP kodų atvaizdavimas
+│   ├── schemas.py     # pydantic užklausų/atsakymų schemos
+│   └── routers/       # auth, orders, routes, clients
 ├── cli/app.py         # argparse, išvestis (+ --steps suskaidymas)
-├── web/app.py         # Streamlit sąsaja (+ stotelių lentelė, maršrutų peržiūra)
+├── web/app.py         # Streamlit sąsaja (per API, be verslo logikos)
+├── web/api_client.py  # HTTP klientas sąsajai (ApiClient, ApiError)
 └── __init__.py        # main() įėjimo taškas
 tools/
-└── data.py      # matricų sujungimas/išplėtimas ir užsakymų biblioteka
+├── data.py      # matricų sujungimas/išplėtimas ir užsakymų biblioteka
+├── seed_db.py   # SQLite užpildymas iš data/ CSV (--reset, --check)
+├── bench.py     # našumo matavimas (modulis + API latencija)
+└── md_to_docx.py # architektūros dokumento .md -> .docx konversija pagal šabloną
+docs/
+├── architektura.md   # III etapo architektūros dokumentas (šaltinis)
+├── architektura.docx # tas pats dokumentas Word formatu pagal šabloną
+├── etapo3-santrauka.md # kas padaryta ir reikalavimų patikra
+└── nasumas.md        # tools/bench.py išsaugota ataskaita
 ```
 
 Sąsaja (`cli/`, `web/`) nežino apie algoritmą, algoritmas (`domain/`) nežino
@@ -501,7 +755,9 @@ nelieka verslo logikos.
 **Kodėl artimiausias kaimynas?** I etape įvardytas kaip sprendimas, o
 4 skyriaus našumo kriterijus (500 adresų per 5 s) pasiekiamas net su
 papildomais atsitiktiniais paleidimais ir 2-opt: 500 adresų maršrutas
-suskaičiuojamas per ≈ 1,6 s (`tests/test_performance.py`).
+suskaičiuojamas per 1,40 s (mediana, 28 % kriterijaus;
+`uv run python tools/bench.py` → [docs/nasumas.md](docs/nasumas.md)).
+Automatinė apsauga – `tests/test_performance.py`.
 
 **Kodėl generavimas atsitiktinis?** Reikalaujama, kad maršrutas ir užsakymai
 būtų generuojami iš naujo, o ne visada tie patys. Todėl:
@@ -559,17 +815,24 @@ ko „sulaužyti“ atsiskaitymo metu.
 | ruff | vienas įrankis vietoj flake8 + isort | atskiri įrankiai = daugiau konfigūracijos |
 
 Streamlit pridėtas tik kaip papildoma sąsaja (reikalavimai leidžia komandinę
-eilutę), o verslo logikos jame nėra: `web/app.py` kviečia tą patį
-`RoutingService` ir `ClientScopedRepository` kaip ir CLI. Jei `streamlit`
-nebūtų įdiegtas, CLI ir visi testai veikia be jo (`test_web_sasaja.py`
-naudoja `importorskip`).
+eilutę), o verslo logikos jame nėra: `web/app.py` viską daro per API
+(`web/api_client.py`), o skaičiuoja tas pats `RoutingService`, kurį kviečia ir
+CLI. Jei `streamlit` nebūtų įdiegtas, CLI, API ir visi testai veikia be jo
+(`test_web_sasaja.py` ir `test_web_apptest.py` naudoja `importorskip`).
 
 **Kodėl ne AI?** I etape nurodyta, kad AI nėra sistemos funkcionalumo dalis,
 todėl jokių išorinių paslaugų kviesti nereikia.
 
 ---
 
-## Ką daryti toliau (III etapui)
+## III etapo būsena
 
-Kokybės atributo (našumo) matavimas, prisijungimas ir rolės, klientui skirta
-konfigūracija, konteinerizuotas paleidimas.
+Padaryta:
+
+* API su prisijungimu (JWT), rolėmis ir klientų izoliacija,
+* SQLite saugykla: klientai, naudotojai, užsakymai, maršrutų istorija,
+* kliento konfigūracija (`unload_minutes`, `default_order_count`) bazėje,
+* API, sąsaja ir paleidimas konteineriuose,
+* 48 nauji API ir sąsajos testai (iš viso 87; II etapo 39 lieka žali),
+* našumo matavimo ataskaita – `tools/bench.py` → [docs/nasumas.md](docs/nasumas.md),
+* užpildytas architektūros dokumentas – [docs/architektura.md](docs/architektura.md).

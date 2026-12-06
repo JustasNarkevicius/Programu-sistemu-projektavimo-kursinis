@@ -8,12 +8,17 @@ authors = [
 ]
 requires-python = ">=3.14"
 dependencies = [
+    "fastapi>=0.115",
+    "httpx>=0.29.0",
     "pandas>=2.2",
+    "pyjwt>=2.9",
     "streamlit>=1.67.0",
+    "uvicorn[standard]>=0.32",
 ]
 
 [project.scripts]
 kursinis = "kursinis:main"
+kursinis-api = "kursinis.api.app:main"
 
 [dependency-groups]
 dev = [
@@ -24,6 +29,9 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+filterwarnings = [
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+]
 markers = [
     "slow: laiko testai (našumo kriterijus) – jautrūs kompiuterio greičiui",
 ]

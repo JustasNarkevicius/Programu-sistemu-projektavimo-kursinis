@@ -1,0 +1,19 @@
+.git
+.gitignore
+.venv
+.idea
+.pytest_cache
+.ruff_cache
+__pycache__
+*.py[cod]
+
+# Duomenų bazė nesideda į image – ji sukuriama iš data/*.csv (seed_db.py).
+data/*.db
+data/*.db-journal
+
+# Testai ir dokumentai nereikalingi veikiant konteineriui.
+tests
+*.md
+!README.md
+
+.env

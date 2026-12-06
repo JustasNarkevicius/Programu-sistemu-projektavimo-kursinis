@@ -23,3 +23,10 @@ htmlcov/
 # OS
 .DS_Store
 Thumbs.db
+
+# SQLite duomenų bazė (sugeneruojama iš data/*.csv)
+data/*.db
+data/*.db-journal
+
+# Docker konfigūracija su slaptaisiais raktais
+.env

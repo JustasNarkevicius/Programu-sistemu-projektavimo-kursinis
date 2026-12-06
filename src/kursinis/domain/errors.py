@@ -53,6 +53,30 @@ class InvalidRouteError(RouteError):
         super().__init__(f"Neteisingas maršrutas: {reason}")
 
 
+class RouteNotFoundError(RouteError):
+
+    def __init__(self, route_id: int | str) -> None:
+        self.route_id = route_id
+        super().__init__(f"Maršrutas '{route_id}' nerastas.")
+
+
+class AuthenticationError(RouteError):
+
+    def __init__(self, reason: str = "neprisijungta arba baigėsi sesijos galiojimas") -> None:
+        self.reason = reason
+        super().__init__(f"Prisijungimas nepavyko: {reason}.")
+
+
+class PermissionDeniedError(RouteError):
+
+    def __init__(self, role: str, action: str) -> None:
+        self.role = role
+        self.action = action
+        super().__init__(
+            f"Rolė '{role}' negali atlikti veiksmo '{action}'."
+        )
+
+
 class OrderGenerationError(RouteError):
 
     def __init__(self, reason: str) -> None:

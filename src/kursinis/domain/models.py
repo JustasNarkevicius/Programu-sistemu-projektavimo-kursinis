@@ -1,10 +1,44 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from enum import StrEnum
 
 from .errors import UnknownAddressError
 
 WAREHOUSE_KEY = "S"
+
+
+class Role(StrEnum):
+    """Naudotojo rolė. Teises tikrina serveris, o ne sąsaja."""
+
+    DISPATCHER = "dispatcher"
+    COURIER = "courier"
+
+    @property
+    def can_write(self) -> bool:
+        return self is Role.DISPATCHER
+
+
+@dataclass(frozen=True)
+class ClientSettings:
+
+    client_id: str
+    unload_minutes: int
+    default_order_count: int
+
+
+@dataclass(frozen=True)
+class RouteRecord:
+
+    route_id: int
+    client_id: str
+    sequence: tuple[str, ...]
+    total_minutes: int
+    improved: bool
+    created_by: str
+    created_at: str
+    seed: int | None = None
+    initial_sequence: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
